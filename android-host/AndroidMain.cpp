@@ -27,6 +27,7 @@
 #include <SDL.h>
 #include <GLES3/gl3.h>
 #include <sys/resource.h>
+#include <unistd.h>
 #include <cerrno>
 #include <jni.h>
 
@@ -69,6 +70,12 @@ struct Session {
 std::unique_ptr<Session> session;
 std::string failure;
 
+// Resident set size in KB: a leak shows up here long before fps collapses.
+static long process_rss_kb(){
+    FILE* f=std::fopen("/proc/self/statm","r");if(!f)return 0;
+    long total=0,resident=0;const int n=std::fscanf(f,"%ld %ld",&total,&resident);std::fclose(f);
+    return n==2?resident*(sysconf(_SC_PAGESIZE)/1024):0;
+}
 // Frame timing for th10-android.log. Diagnostics only: nothing here changes what
 // the loop does, it just makes "60 fps" falsifiable (the game's own counter only
 // reports the logic rate).
@@ -87,14 +94,16 @@ struct FrameTiming {
         if(!frames++)since=host::seconds()-s-p;
     }
     void audio(double d){audio_sum+=d;if(d>audio_max)audio_max=d;}
-    bool due() const {return frames>=600;}
+    // Report every 600 frames, or every 5 s when the frame rate collapses (that is
+    // exactly when a window would otherwise take minutes to fill).
+    bool due() const {return frames>=600||(frames&&host::seconds()-since>5.0);}
     void report(const touhou::sdl::Renderer* r,u64 io_max,u64 io_slow,u64 io_reads,u64 io_total,double cpu){
         const double elapsed=host::seconds()-since;
         const double used=std::max(0.,cpu-cpu_start);
         host::log("timing (ms/frame): step %.2f/%.2f present %.2f fps %.1f | delta max %.1f | "
                   "jank>20 %u >33 %u >50 %u skips %u | cpu %.0f%% | calls %.0f batches %.0f "
                   "prog %.1f resample %.1f fbo %.1f copy %.1f read %.1f | glcalls uni %.1f buf %.1f draw %.1f prog %.1f vao %.1f texpar %.1f | audio %.2f/%.2f "
-                  "| io max %.1f slow %llu reads %llu avg %.2f",
+                  "| io max %.1f slow %llu reads %llu avg %.2f | rss %ldKB",
             step*1000/frames,max_step*1000,present*1000/frames,
             elapsed>0?frames/elapsed:0.,max_delta*1000,jank20,jank33,jank50,skips,
             elapsed>0?used/elapsed*100:0.,
@@ -112,7 +121,7 @@ struct FrameTiming {
             r?double(r->stats.texParamCalls-tparam)/frames:0.,
             audio_sum*1000/frames,audio_max*1000,io_max/1000.0,
             static_cast<unsigned long long>(io_slow),static_cast<unsigned long long>(io_reads),
-            io_reads?double(io_total)/1000.0/double(io_reads):0.);
+            io_reads?double(io_total)/1000.0/double(io_reads):0.,process_rss_kb());
         calls=r?r->stats.calls:0;batches=r?r->stats.batches:0;
         programs=r?r->stats.programCompiles:0;resamples=r?r->stats.resamples:0;
         fbo=r?r->stats.framebufferBinds:0;copies=r?r->stats.copies:0;reads=r?r->stats.reads:0;
@@ -285,6 +294,13 @@ extern double th10_loop_elapsed;
 
 extern "C" void host_io_take(u64*,u64*,u64*,u64*);
 extern "C" void renderer_skip_gpu(bool);
+extern "C" void renderer_skip_upload(bool);
+// Resident set size in KB: a leak shows up here long before fps collapses.
+static long process_rss_kb(){
+    FILE* f=std::fopen("/proc/self/statm","r");if(!f)return 0;
+    long total=0,resident=0;const int n=std::fscanf(f,"%ld %ld",&total,&resident);std::fclose(f);
+    return n==2?resident*(sysconf(_SC_PAGESIZE)/1024):0;
+}
 // /proc/self/stat utime+stime: separates CPU-bound frames from blocked ones.
 static double process_cpu_seconds(){
     FILE* f=std::fopen("/proc/self/stat","r");if(!f)return 0;
@@ -319,7 +335,7 @@ int main(int,char**){
     constexpr double interval=touhou::sdl::FrameCadence::interval;
     double accumulator=0;
     double previous=host::seconds(),audio_remainder=0,last_flush=host::seconds();
-    bool running=true,foreground=true,gpu_skipped=false;int result=0;
+    bool running=true,foreground=true,gpu_skipped=false,upload_skipped=false;int result=0;
     while(running&&!result){
         SDL_Event e;while(SDL_PollEvent(&e)){
             if(e.type==SDL_QUIT)running=false;
@@ -337,6 +353,8 @@ int main(int,char**){
             if((++toggle%60)==0){
                 const bool want=host::exists(host::paths().save+"/skipgpu");
                 if(want!=gpu_skipped){gpu_skipped=want;renderer_skip_gpu(want);host::log("skipgpu: %d",int(want));}
+                const bool wantu=host::exists(host::paths().save+"/skipupload");
+                if(wantu!=upload_skipped){upload_skipped=wantu;renderer_skip_upload(wantu);host::log("skipupload: %d",int(wantu));}
             }
         }
         const double now=host::seconds(),delta=std::clamp(now-previous,0.,.1);previous=now;
