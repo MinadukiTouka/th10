@@ -15,7 +15,7 @@ using u32=uint32_t;using i32=int32_t;using u8=uint8_t;
 using namespace touhou::graphics;
 struct Surface {u32 handle=0,width=0,height=0;PixelFormat format=PixelFormat::Bgra8;u32 pitch=0;u8* data=nullptr;u32 size=0,version=0;};
 struct Viewport {u32 x=0,y=0,width=640,height=480;float min=0,max=1;};
-struct Statistics {u32 calls=0,batches=0,uploadBytes=0,readBytes=0,frames=0,presentations=0,bufferReplacements=0,bufferSubUpdates=0,vertexUploadBytes=0,directBytes=0,copiedBytes=0,layoutSetups=0,textureBinds=0,framebufferBinds=0,programCompiles=0,genericBatches=0,resamples=0;u32 copies=0,reads=0;};
+struct Statistics {u32 calls=0,batches=0,uploadBytes=0,readBytes=0,frames=0,presentations=0,bufferReplacements=0,bufferSubUpdates=0,vertexUploadBytes=0,directBytes=0,copiedBytes=0,layoutSetups=0,textureBinds=0,framebufferBinds=0,programCompiles=0,genericBatches=0,resamples=0;u32 copies=0,reads=0;u32 uniformCalls=0,drawCalls=0,bufferCalls=0,programSwitches=0,vaoSwitches=0,texParamCalls=0;};
 struct State {
     PipelineState pipeline{};
     std::array<std::array<float,16>,4> matrix{};
@@ -46,7 +46,7 @@ public:
 private:
     struct GPU {GLuint texture=0,framebuffer=0;u32 version=~0u;bool rendered=false;GLuint attached=~0u;std::array<GLint,4> sampler{};};
     struct Depth {GLuint buffer=0;bool stencil=false;};
-    struct Uniform {GLint location=-1;std::array<float,16> value{};int count=-1;};
+    struct Uniform {GLint location=-1;std::array<float,64> value{};int count=-1;};
     struct Program {GLuint id=0;std::array<Uniform,28> uniforms{};};
     struct Stream {GLuint id=0;u32 size=0,used=0,frame=~0u;};
     SDL_Window* window=nullptr;SDL_GLContext context=nullptr;

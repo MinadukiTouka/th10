@@ -76,7 +76,7 @@ struct FrameTiming {
     double step=0,present=0,since=0;u32 frames=0;
     double max_step=0,max_delta=0,cpu_start=0,audio_sum=0,audio_max=0;
     u32 jank20=0,jank33=0,jank50=0,skips=0;
-    u32 calls=0,batches=0,programs=0,resamples=0,fbo=0,copies=0,reads=0;
+    u32 calls=0,batches=0,programs=0,resamples=0,fbo=0,copies=0,reads=0,uni=0,buf=0,draws=0,psw=0,vsw=0,tparam=0;
     void add(double s,double p,double delta){
         step+=s;present+=p;
         if(s>max_step)max_step=s;
@@ -93,7 +93,7 @@ struct FrameTiming {
         const double used=std::max(0.,cpu-cpu_start);
         host::log("timing (ms/frame): step %.2f/%.2f present %.2f fps %.1f | delta max %.1f | "
                   "jank>20 %u >33 %u >50 %u skips %u | cpu %.0f%% | calls %.0f batches %.0f "
-                  "prog %.1f resample %.1f fbo %.1f copy %.1f read %.1f | audio %.2f/%.2f "
+                  "prog %.1f resample %.1f fbo %.1f copy %.1f read %.1f | glcalls uni %.1f buf %.1f draw %.1f prog %.1f vao %.1f texpar %.1f | audio %.2f/%.2f "
                   "| io max %.1f slow %llu reads %llu avg %.2f",
             step*1000/frames,max_step*1000,present*1000/frames,
             elapsed>0?frames/elapsed:0.,max_delta*1000,jank20,jank33,jank50,skips,
@@ -104,12 +104,20 @@ struct FrameTiming {
             r?double(r->stats.framebufferBinds-fbo)/frames:0.,
             r?double(r->stats.copies-copies)/frames:0.,
             r?double(r->stats.reads-reads)/frames:0.,
+            r?double(r->stats.uniformCalls-uni)/frames:0.,
+            r?double(r->stats.bufferCalls-buf)/frames:0.,
+            r?double(r->stats.drawCalls-draws)/frames:0.,
+            r?double(r->stats.programSwitches-psw)/frames:0.,
+            r?double(r->stats.vaoSwitches-vsw)/frames:0.,
+            r?double(r->stats.texParamCalls-tparam)/frames:0.,
             audio_sum*1000/frames,audio_max*1000,io_max/1000.0,
             static_cast<unsigned long long>(io_slow),static_cast<unsigned long long>(io_reads),
             io_reads?double(io_total)/1000.0/double(io_reads):0.);
         calls=r?r->stats.calls:0;batches=r?r->stats.batches:0;
         programs=r?r->stats.programCompiles:0;resamples=r?r->stats.resamples:0;
         fbo=r?r->stats.framebufferBinds:0;copies=r?r->stats.copies:0;reads=r?r->stats.reads:0;
+        uni=r?r->stats.uniformCalls:0;buf=r?r->stats.bufferCalls:0;draws=r?r->stats.drawCalls:0;
+        psw=r?r->stats.programSwitches:0;vsw=r?r->stats.vaoSwitches:0;tparam=r?r->stats.texParamCalls:0;
         step=present=max_step=max_delta=0;frames=0;jank20=jank33=jank50=skips=0;
         audio_sum=audio_max=0;since=0;cpu_start=cpu;
     }

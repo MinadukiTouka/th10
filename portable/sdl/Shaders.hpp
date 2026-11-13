@@ -11,9 +11,9 @@ layout(location=5) in vec4 instanceWorld1;
 layout(location=6) in vec4 instanceWorld2;
 layout(location=7) in vec4 instanceWorld3;
 layout(location=8) in vec4 instanceFactor;
-uniform mat4 world,view,projection,textureMatrix;
-uniform vec4 factor;
-uniform vec4 viewport;
+// Packed so a draw uploads its matrices and its two vectors in one call
+uniform mat4 u_matrix[4];   // world, view, projection, textureMatrix
+uniform vec4 u_vector[2];   // viewport, factor
 uniform bool transformed,textureTransform,fogEnabled,rangeFog;
 uniform bool instanced;
 uniform int fogMode;
@@ -23,13 +23,13 @@ out vec2 vUV;
 out float vFog;
 flat out vec4 vFactor;
 void main(){
-  mat4 model=instanced?mat4(instanceWorld0,instanceWorld1,instanceWorld2,instanceWorld3):world;
-  vec4 eye=view*model*vec4(position.xyz,1.0);
-  if(transformed){vec2 xy=(position.xy-viewport.xy+vec2(.5))/viewport.zw;gl_Position=vec4(xy.x*2.0-1.0,xy.y*2.0-1.0,position.z*2.0-1.0,1.0)/position.w;}
-  else {gl_Position=projection*eye;gl_Position.y=-gl_Position.y;gl_Position.xy+=gl_Position.w/viewport.zw;gl_Position.z=gl_Position.z*2.0-gl_Position.w;}
+  mat4 model=instanced?mat4(instanceWorld0,instanceWorld1,instanceWorld2,instanceWorld3):u_matrix[0];
+  vec4 eye=u_matrix[1]*model*vec4(position.xyz,1.0);
+  if(transformed){vec2 xy=(position.xy-u_vector[0].xy+vec2(.5))/u_vector[0].zw;gl_Position=vec4(xy.x*2.0-1.0,xy.y*2.0-1.0,position.z*2.0-1.0,1.0)/position.w;}
+  else {gl_Position=u_matrix[2]*eye;gl_Position.y=-gl_Position.y;gl_Position.xy+=gl_Position.w/u_vector[0].zw;gl_Position.z=gl_Position.z*2.0-gl_Position.w;}
   vColor=diffuse.bgra;vSpecular=specular.bgra;
-  vFactor=instanced?instanceFactor.bgra:factor;
-  vUV=textureTransform&&!transformed?(textureMatrix*vec4(uv,1.0,0.0)).xy:uv;
+  vFactor=instanced?instanceFactor.bgra:u_vector[1];
+  vUV=textureTransform&&!transformed?(u_matrix[3]*vec4(uv,1.0,0.0)).xy:uv;
   float z=rangeFog?length(eye.xyz):abs(eye.z);
   float fog=fogMode==1?exp(-fogParams.z*z):fogMode==2?exp(-pow(fogParams.z*z,2.0)):(fogParams.y-z)/(fogParams.y-fogParams.x);
   vFog=fogEnabled?(transformed?specular.a:fog):1.0;
