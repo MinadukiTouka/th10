@@ -19,6 +19,9 @@ Paths& paths();
 void locate_data(int argc,char** argv);
 
 void log(const char* fmt,...);
+// Flush the log file; the host calls this on a timer instead of per line so the
+// FUSE write never lands inside a frame.
+void log_flush();
 bool exists(const std::string& path);
 bool make_directory(const std::string& path);
 bool read_file(const std::string& path,std::vector<u8>& data,u64 limit);

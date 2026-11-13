@@ -94,6 +94,31 @@ public class GameActivity extends SDLActivity {
      * the TH08 port's behaviour.
      */
     private void requestDisplayRefreshRate() {
+        // 1) Pick a 60 Hz display mode explicitly. setFrameRate() is advisory on
+        //    several OEM panels (Honor/OnePlus ignore seamless 90->60 changes), and
+        //    a 90 Hz panel makes a 60 Hz game present in a 1-2-1 pattern.
+        try {
+            android.view.Display display = getWindowManager().getDefaultDisplay();
+            android.view.Display.Mode best = null;
+            for (android.view.Display.Mode mode : display.getSupportedModes()) {
+                if (Math.abs(mode.getRefreshRate() - 60f) <= 1f) {
+                    if (best == null || mode.getModeId() < best.getModeId()) best = mode;
+                }
+            }
+            if (best != null) {
+                WindowManager.LayoutParams params = getWindow().getAttributes();
+                if (params.preferredDisplayModeId != best.getModeId()) {
+                    params.preferredDisplayModeId = best.getModeId();
+                    getWindow().setAttributes(params);
+                    android.util.Log.i("th10", "preferredDisplayModeId=" + best.getModeId()
+                            + " refresh=" + best.getRefreshRate());
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+
+        // 2) And ask the surface for a fixed 60 Hz source. API 31+ can force the
+        //    mode switch instead of only taking it when it is seamless.
         if (Build.VERSION.SDK_INT < 30) return;
         final long[] delays = {600, 2000};
         for (final long delay : delays) {
@@ -102,7 +127,13 @@ public class GameActivity extends SDLActivity {
                     try {
                         Surface surface = (mSurface != null) ? mSurface.getHolder().getSurface() : null;
                         if (surface != null && surface.isValid()) {
-                            surface.setFrameRate(60f, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE);
+                            if (Build.VERSION.SDK_INT >= 31) {
+                                surface.setFrameRate(60f,
+                                        Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE,
+                                        Surface.CHANGE_FRAME_RATE_ALWAYS);
+                            } else {
+                                surface.setFrameRate(60f, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE);
+                            }
                         }
                     } catch (Throwable ignored) {
                     }

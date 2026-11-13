@@ -68,8 +68,12 @@ void log(const char* fmt,...){
     // lines so `adb logcat -s th10` shows the whole startup sequence.
     __android_log_write(ANDROID_LOG_INFO,"th10",line);
 #endif
-    if(log_file){std::fprintf(log_file,"%s\n",line);std::fflush(log_file);}
+    // No fflush here: the log file lives on /sdcard (FUSE), and flushing every
+    // line from the frame loop showed up as a periodic 1 Hz hitch. The host
+    // flushes on a timer instead.
+    if(log_file)std::fprintf(log_file,"%s\n",line);
 }
+void log_flush(){if(log_file)std::fflush(log_file);}
 bool exists(const std::string& path){struct stat st;return stat(path.c_str(),&st)==0;}
 bool make_directory(const std::string& path){return mkdir(path.c_str(),0777)==0||exists(path);}
 bool read_file(const std::string& path,std::vector<u8>& data,u64 limit){

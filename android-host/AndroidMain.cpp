@@ -26,6 +26,8 @@
 
 #include <SDL.h>
 #include <GLES3/gl3.h>
+#include <sys/resource.h>
+#include <cerrno>
 #include <jni.h>
 
 #include <algorithm>
@@ -67,14 +69,50 @@ struct Session {
 std::unique_ptr<Session> session;
 std::string failure;
 
-// Frame timing for th10-android.log, averaged over 600 played frames.
+// Frame timing for th10-android.log. Diagnostics only: nothing here changes what
+// the loop does, it just makes "60 fps" falsifiable (the game's own counter only
+// reports the logic rate).
 struct FrameTiming {
     double step=0,present=0,since=0;u32 frames=0;
-    void add(double s,double p){step+=s;present+=p;if(!frames++)since=host::seconds()-s-p;}
+    double max_step=0,max_delta=0,cpu_start=0,audio_sum=0,audio_max=0;
+    u32 jank20=0,jank33=0,jank50=0,skips=0;
+    u32 calls=0,batches=0,programs=0,resamples=0,fbo=0,copies=0,reads=0;
+    void add(double s,double p,double delta){
+        step+=s;present+=p;
+        if(s>max_step)max_step=s;
+        if(delta>max_delta)max_delta=delta;
+        if(delta>.020)++jank20;
+        if(delta>.033)++jank33;
+        if(delta>.050)++jank50;
+        if(!frames++)since=host::seconds()-s-p;
+    }
+    void audio(double d){audio_sum+=d;if(d>audio_max)audio_max=d;}
     bool due() const {return frames>=600;}
-    void report(){const double elapsed=host::seconds()-since;
-        host::log("timing (ms/frame): step %.2f, present %.2f, fps %.1f",step*1000/frames,present*1000/frames,elapsed>0?frames/elapsed:0.);
-        *this={};}
+    void report(const touhou::sdl::Renderer* r,u64 io_max,u64 io_slow,u64 io_reads,u64 io_total,double cpu){
+        const double elapsed=host::seconds()-since;
+        const double used=std::max(0.,cpu-cpu_start);
+        host::log("timing (ms/frame): step %.2f/%.2f present %.2f fps %.1f | delta max %.1f | "
+                  "jank>20 %u >33 %u >50 %u skips %u | cpu %.0f%% | calls %.0f batches %.0f "
+                  "prog %.1f resample %.1f fbo %.1f copy %.1f read %.1f | audio %.2f/%.2f "
+                  "| io max %.1f slow %llu reads %llu avg %.2f",
+            step*1000/frames,max_step*1000,present*1000/frames,
+            elapsed>0?frames/elapsed:0.,max_delta*1000,jank20,jank33,jank50,skips,
+            elapsed>0?used/elapsed*100:0.,
+            r?double(r->stats.calls-calls)/frames:0.,r?double(r->stats.batches-batches)/frames:0.,
+            r?double(r->stats.programCompiles-programs)/frames:0.,
+            r?double(r->stats.resamples-resamples)/frames:0.,
+            r?double(r->stats.framebufferBinds-fbo)/frames:0.,
+            r?double(r->stats.copies-copies)/frames:0.,
+            r?double(r->stats.reads-reads)/frames:0.,
+            audio_sum*1000/frames,audio_max*1000,io_max/1000.0,
+            static_cast<unsigned long long>(io_slow),static_cast<unsigned long long>(io_reads),
+            io_reads?double(io_total)/1000.0/double(io_reads):0.);
+        calls=r?r->stats.calls:0;batches=r?r->stats.batches:0;
+        programs=r?r->stats.programCompiles:0;resamples=r?r->stats.resamples:0;
+        fbo=r?r->stats.framebufferBinds:0;copies=r?r->stats.copies:0;reads=r?r->stats.reads:0;
+        step=present=max_step=max_delta=0;frames=0;jank20=jank33=jank50=skips=0;
+        audio_sum=audio_max=0;since=0;cpu_start=cpu;
+    }
 } timing;
 
 Application* open_game(u32 seed){
@@ -237,11 +275,31 @@ void native_input(Application* app){
 // The game's monotonic() clock: seconds of running loop (TimeHost.cpp).
 extern double th10_loop_elapsed;
 
+extern "C" void host_io_take(u64*,u64*,u64*,u64*);
+extern "C" void renderer_skip_gpu(bool);
+// /proc/self/stat utime+stime: separates CPU-bound frames from blocked ones.
+static double process_cpu_seconds(){
+    FILE* f=std::fopen("/proc/self/stat","r");if(!f)return 0;
+    char buffer[1024]{};const size_t n=std::fread(buffer,1,sizeof(buffer)-1,f);std::fclose(f);buffer[n]=0;
+    const char* close=std::strrchr(buffer,')');if(!close)return 0;
+    long utime=0,stime=0;int field=3;
+    for(char* token=std::strtok(const_cast<char*>(close+1)," ");token;token=std::strtok(nullptr," "),++field){
+        if(field==14)utime=std::strtol(token,nullptr,10);
+        else if(field==15){stime=std::strtol(token,nullptr,10);break;}
+    }
+    return double(utime+stime)/100.0;
+}
+
 int main(int,char**){
     host::locate_data(0,nullptr);
     host::log("th10-android: data %s",host::paths().data.c_str());
     host::log("th10-android: save %s",host::paths().save.c_str());
     if(!host::exists(host::paths().data_file("th10.dat"))){fatal("th10.dat not found - put it in Download/th10");return 1;}
+#ifdef __ANDROID__
+    // Display priority for the thread that also mixes audio.
+    errno=0;const int nice_ok=setpriority(PRIO_PROCESS,0,-4);
+    host::log("thread priority: %s (errno %d)",nice_ok==0?"nice -4":"unchanged",errno);
+#endif
     for(auto& k:keyboard_map)k.native=SDL_GetScancodeFromName(k.sdl);
 
     u32 seed=u32(std::time(nullptr));
@@ -251,19 +309,28 @@ int main(int,char**){
     log_diagnostics();
 
     constexpr double interval=touhou::sdl::FrameCadence::interval;
-    touhou::sdl::FrameCadence cadence;
-    double previous=host::seconds(),audio_remainder=0;
-    bool running=true,foreground=true;int result=0;
+    double accumulator=0;
+    double previous=host::seconds(),audio_remainder=0,last_flush=host::seconds();
+    bool running=true,foreground=true,gpu_skipped=false;int result=0;
     while(running&&!result){
         SDL_Event e;while(SDL_PollEvent(&e)){
             if(e.type==SDL_QUIT)running=false;
             else if(e.type==SDL_FINGERDOWN||e.type==SDL_FINGERUP||e.type==SDL_FINGERMOTION)touch_event(e);
             else if(e.type==SDL_APP_WILLENTERBACKGROUND){foreground=false;cancel_touch();sdl_audio_pause(1);}
-            else if(e.type==SDL_APP_DIDENTERFOREGROUND){foreground=true;previous=host::seconds();cadence.reset();sdl_audio_pause(0);}
+            else if(e.type==SDL_APP_DIDENTERFOREGROUND){foreground=true;previous=host::seconds();accumulator=0;sdl_audio_pause(0);}
             else if(e.type==SDL_WINDOWEVENT&&e.window.event==SDL_WINDOWEVENT_FOCUS_LOST){for(auto& k:keyboard_map)k.hosted=false;cancel_touch();}
         }
         if(!foreground){SDL_Delay(16);continue;}
 
+        // Diagnostic: create <save>/skipgpu to measure the same scene without any
+        // GL submission (splits game logic from rendering cost).
+        {
+            static u32 toggle=0;
+            if((++toggle%60)==0){
+                const bool want=host::exists(host::paths().save+"/skipgpu");
+                if(want!=gpu_skipped){gpu_skipped=want;renderer_skip_gpu(want);host::log("skipgpu: %d",int(want));}
+            }
+        }
         const double now=host::seconds(),delta=std::clamp(now-previous,0.,.1);previous=now;
         th10_loop_elapsed+=delta;audio_remainder+=delta*1000;const auto milliseconds=u32(std::floor(audio_remainder));audio_remainder-=milliseconds;
         app->audio.advance(milliseconds);
@@ -272,19 +339,48 @@ int main(int,char**){
             const double deadline=host::seconds()+.012;
             do{app->world->advance_loading_step();}while(app->world->loading&&host::seconds()<deadline);
             app->sync_views();
-            if(app->world->loading){app->engine.device.present_frame();sdl_audio_pump();cadence.reset();continue;}
+            if(app->world->loading){app->engine.device.present_frame();sdl_audio_pump();accumulator=0;continue;}
         }
-        // The game's logic is 60 Hz. On a 90/120 Hz panel this returns 0 on the
-        // frames in between: skip the tick instead of running the game fast.
-        const u32 ticks=cadence.advance(delta);
-        if(!ticks){SDL_Delay(1);continue;}
+        // The logic is 60 Hz. Round the accumulator to the *nearest* tick instead
+        // of flooring it: a 16.6 ms frame on a 60 Hz panel must not be postponed,
+        // while an 11.1 ms frame on a 90 Hz panel still yields 0 ticks and is
+        // re-presented below so the vsync cadence stays regular. Debt is capped at
+        // two ticks so one slow frame cannot cascade into a 4x catch-up frame.
+        accumulator=std::min(interval*2.0,accumulator+delta);
+        u32 ticks=u32(std::floor((accumulator+interval*.25)/interval));
+        ticks=std::min(ticks,2u);
+        if(ticks)accumulator=std::max(0.,accumulator-ticks*interval);
+        if(!ticks){
+            ++timing.skips;
+            app->engine.device.present_frame();
+            timing.add(0,0,delta);
+            const double skipped=host::seconds();if(skipped-last_flush>2.0){host::log_flush();last_flush=skipped;}
+            continue;
+        }
         if(renderer)renderer->defer=true;
+        const touhou::sdl::Statistics before=renderer?renderer->stats:touhou::sdl::Statistics{};
         const double started=host::seconds();
         for(u32 n=0;n<ticks&&!result;++n){native_input(app);result=app->step(true);}
         const double stepped=host::seconds();
+        static double last_hitch=0;
+        if(stepped-started>0.080&&renderer&&stepped-last_hitch>1.0){last_hitch=stepped;
+            host::log("hitch: step %.0fms ticks %u | calls +%u batches +%u programs +%u resamples +%u",
+                (stepped-started)*1000,ticks,renderer->stats.calls-before.calls,
+                renderer->stats.batches-before.batches,
+                renderer->stats.programCompiles-before.programCompiles,
+                renderer->stats.resamples-before.resamples);
+        }
         if(renderer){renderer->commit();renderer->defer=false;}
+        const double pump_began=host::seconds();
         sdl_audio_pump();
-        timing.add(stepped-started,host::seconds()-stepped);if(timing.due())timing.report();
+        const double after=host::seconds();
+        timing.audio(after-pump_began);
+        timing.add(stepped-started,after-stepped,delta);
+        if(timing.due()){
+            u64 io_max=0,io_slow=0,io_reads=0,io_total=0;host_io_take(&io_max,&io_slow,&io_reads,&io_total);
+            timing.report(renderer,io_max,io_slow,io_reads,io_total,process_cpu_seconds());
+        }
+        if(after-last_flush>2.0){host::log_flush();last_flush=after;}
     }
     if(result==2){fatal("The game stopped with an error ("+std::to_string(app->error)+")");return 1;}
     host::log("loop exit: result=%d running=%d quitting=%u",result,int(running),session?session->quitting:0u);

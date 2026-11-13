@@ -9,17 +9,23 @@
 #include <cstdio>
 #include <cstring>
 #include <dirent.h>
+#include <fcntl.h>
 #include <map>
 #include <set>
 #include <string>
 #include <sys/stat.h>
+#include <time.h>
 #include <vector>
-using th10::u32;using th10::i32;using th10::u8;
+using th10::u32;using th10::i32;using th10::u8;using th10::u64;
 namespace {
 struct Handle {FILE* file=nullptr;std::vector<char> buffer;};
 u32 next=1;
 std::map<u32,Handle> handles;
 std::set<u32> writers;
+// Blocking storage reads happen on the game thread (BGM/SE streaming); the host
+// reports the worst one per window so a periodic hitch can be attributed.
+u64 io_max_ns=0,io_total_ns=0,io_slow=0,io_reads=0;
+inline u64 mono_ns(){timespec ts{};clock_gettime(CLOCK_MONOTONIC,&ts);return u64(ts.tv_sec)*1000000000ull+u64(ts.tv_nsec);}
 std::string normalize(const char* value){
     if(!value||!*value)return {};
     std::string out,part;auto flush=[&](){if(part=="..")return false;if(!part.empty()&&part!="."){if(!out.empty())out+='/';out+=part;}part.clear();return true;};
@@ -45,13 +51,25 @@ u32 browser_open(const char* raw,u32 write){
     else{f=std::fopen((p.save+"/"+name).c_str(),"rb");if(!f&&p.data!=p.save)f=std::fopen((p.data+"/"+name).c_str(),"rb");}
     if(!f)return ~0u;const auto id=next++;auto& h=handles[id];h.file=f;
     // thbgm.dat is read in small chunks while music plays; give it a buffer.
-    if(!write){h.buffer.resize(name=="thbgm.dat"?64*1024:16*1024);std::setvbuf(f,h.buffer.data(),_IOFBF,h.buffer.size());}
+    if(!write){h.buffer.resize(name=="thbgm.dat"?64*1024:16*1024);std::setvbuf(f,h.buffer.data(),_IOFBF,h.buffer.size());
+        // Hint the kernel that this file is read front to back; harmless when the
+        // filesystem ignores it.
+        const int fd=fileno(f);if(fd>=0)posix_fadvise(fd,0,0,POSIX_FADV_SEQUENTIAL);}
     if(write)writers.insert(id);return id;
 }
 void browser_close(u32 id){auto it=handles.find(id);if(it!=handles.end()){std::fclose(it->second.file);handles.erase(it);writers.erase(id);}}
 u32 browser_size(u32 id){auto* f=get(id);if(!f)return ~0u;const long at=std::ftell(f);std::fseek(f,0,SEEK_END);const long size=std::ftell(f);std::fseek(f,at,SEEK_SET);return size<0?~0u:u32(size);}
 u32 browser_seek(u32 id,i32 offset,u32 origin){auto* f=get(id);if(!f||origin>2)return ~0u;if(std::fseek(f,offset,origin==0?SEEK_SET:origin==1?SEEK_CUR:SEEK_END)!=0)return ~0u;const long at=std::ftell(f);return at<0?~0u:u32(at);}
-u32 browser_read(u32 id,u8* out,u32 size){auto* f=get(id);return f?u32(std::fread(out,1,size,f)):0;}
+u32 browser_read(u32 id,u8* out,u32 size){
+    auto* f=get(id);if(!f)return 0;
+    const u64 started=mono_ns();
+    const size_t got=std::fread(out,1,size,f);
+    const u64 spent=mono_ns()-started;
+    ++io_reads;io_total_ns+=spent;
+    if(spent>io_max_ns)io_max_ns=spent;
+    if(spent>5000000ull)++io_slow;
+    return u32(got);
+}
 u32 browser_write(u32 id,const u8* in,u32 size){auto* f=get(id);return f?u32(std::fwrite(in,1,size,f)):0;}
 u32 browser_list(const char* directory,const char* pattern,u32 index,char* out,u32 capacity){
     const auto dir=normalize(directory);std::vector<std::string> names;const auto& p=th10::host::paths();
@@ -66,4 +84,10 @@ u32 browser_list(const char* directory,const char* pattern,u32 index,char* out,u
 }
 void sdl_files_root(u32){th10::host::make_directory(th10::host::paths().save_file("replay"));}
 u32 sdl_file_handles(){return u32(handles.size());}
+// Worst blocking read / count of slow reads since the last call; the frame
+// timing report logs these.
+void host_io_take(u64* max_us,u64* slow,u64* reads,u64* total_us){
+    *max_us=io_max_ns/1000;*slow=io_slow;*reads=io_reads;*total_us=io_total_ns/1000;
+    io_max_ns=0;io_slow=0;io_reads=0;io_total_ns=0;
+}
 }
