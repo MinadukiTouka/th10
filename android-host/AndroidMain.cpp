@@ -304,6 +304,7 @@ extern double th10_loop_elapsed;
 extern "C" void host_io_take(u64*,u64*,u64*,u64*);
 extern "C" void renderer_skip_gpu(bool);
 extern "C" void renderer_skip_upload(bool);
+extern "C" void renderer_defer_draws(bool);
 // Resident set size in KB: a leak shows up here long before fps collapses.
 static long process_rss_kb(){
     FILE* f=std::fopen("/proc/self/statm","r");if(!f)return 0;
@@ -344,7 +345,7 @@ int main(int,char**){
     constexpr double interval=touhou::sdl::FrameCadence::interval;
     double accumulator=0;
     double previous=host::seconds(),audio_remainder=0,last_flush=host::seconds();
-    bool running=true,foreground=true,gpu_skipped=false,upload_skipped=false;int result=0;
+    bool running=true,foreground=true,gpu_skipped=false,upload_skipped=false,draws_deferred=true;int result=0;
     while(running&&!result){
         SDL_Event e;while(SDL_PollEvent(&e)){
             if(e.type==SDL_QUIT)running=false;
@@ -364,6 +365,8 @@ int main(int,char**){
                 if(want!=gpu_skipped){gpu_skipped=want;renderer_skip_gpu(want);host::log("skipgpu: %d",int(want));}
                 const bool wantu=host::exists(host::paths().save+"/skipupload");
                 if(wantu!=upload_skipped){upload_skipped=wantu;renderer_skip_upload(wantu);host::log("skipupload: %d",int(wantu));}
+                const bool wantd=!host::exists(host::paths().save+"/nodefer");
+                if(wantd!=draws_deferred){draws_deferred=wantd;renderer_defer_draws(wantd);host::log("deferdraw: %d",int(wantd));}
             }
         }
         const double now=host::seconds(),delta=std::clamp(now-previous,0.,.1);previous=now;

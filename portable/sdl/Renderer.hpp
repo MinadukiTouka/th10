@@ -37,6 +37,9 @@ public:
     void copy(u32 source,const i32* rect,u32 target,const i32* point);
     bool resample(u32,const i32*,u32,const i32*,const float*,u32,u32);
     void read(u32);void release(u32);void present(u32);void prepare(u32);
+    // false = upload and draw every batch immediately (the pre-1.1.0a behaviour),
+    // useful for A/B runs when the deferred path misbehaves.
+    void defer_draws(bool on){deferring=on;}
     const char* error()const{return failure.c_str();}
     // Switch port: 4:3 picture rectangle inside the drawable (pillarboxed),
     // updated on every present. Used to map touch input back to 640x480.
@@ -55,8 +58,15 @@ private:
     std::map<std::array<u32,6>,GLuint> layouts;GLuint currentLayout=0;
     GLuint resampleProgram=0,resampleVao=0,weightTexture=0;
     Program generic{};bool warming=true,buildingGeneric=false;Program* program=nullptr;
-    Stream vertices{},indices{},instances{};State batchState{};
-    std::vector<u8> batchBytes,quad,worlds,pixels;bool batching=false,instancing=false;
+    Stream vertices{},indices{},instances{};State batchState{};    std::vector<u8> batchBytes,quad,worlds,pixels;bool batching=false,instancing=false;
+    // Deferred draw queue: one arena holds every vertex/instance blob of a frame,
+    // so the frame is uploaded with a single glBufferData instead of one
+    // glBufferSubData (plus one bind) per batch. Commands keep their State copy
+    // and replay in submission order, so layering is unchanged.
+    struct Command {State state;Topology primitive=Topology::Triangles;u32 vertexOffset=0,vertexBytes=0,vertexCount=0,instanceOffset=0,instanceBytes=0;bool instanced=false;};
+    std::vector<u8> arena;std::vector<Command> commands;bool deferring=true;
+    u32 append_arena(const void*,u32);
+    void execute();void issue_now(const State&,Topology,u32,const void*,u32,const void*,IndexType,const void*,u32,u32,u32,bool);
     u32 batchCount=0,pending=0;std::string failure;
     GPU& surface(u32);GPU& target(u32,u32);void issue(const State&,Topology,u32,const void*,u32,const void*,IndexType,const void*,u32);
     void bind_texture(GLuint);void bind_framebuffer(GLenum,GLuint);
