@@ -103,7 +103,7 @@ struct FrameTiming {
         host::log("timing (ms/frame): step %.2f/%.2f present %.2f fps %.1f | delta max %.1f | "
                   "jank>20 %u >33 %u >50 %u skips %u | cpu %.0f%% | calls %.0f batches %.0f "
                   "prog %.1f resample %.1f fbo %.1f copy %.1f read %.1f | glcalls uni %.1f buf %.1f draw %.1f prog %.1f vao %.1f texpar %.1f | audio %.2f/%.2f "
-                  "| io max %.1f slow %llu reads %llu avg %.2f | rss %ldKB",
+                  "| io max %.1f slow %llu reads %llu avg %.2f | rss %ldKB | res surf %u depth %u prog %u vao %u arena %uKB",
             step*1000/frames,max_step*1000,present*1000/frames,
             elapsed>0?frames/elapsed:0.,max_delta*1000,jank20,jank33,jank50,skips,
             elapsed>0?used/elapsed*100:0.,
@@ -121,7 +121,8 @@ struct FrameTiming {
             r?double(r->stats.texParamCalls-tparam)/frames:0.,
             audio_sum*1000/frames,audio_max*1000,io_max/1000.0,
             static_cast<unsigned long long>(io_slow),static_cast<unsigned long long>(io_reads),
-            io_reads?double(io_total)/1000.0/double(io_reads):0.,process_rss_kb());
+            io_reads?double(io_total)/1000.0/double(io_reads):0.,process_rss_kb(),
+            r?r->surface_count():0u,r?r->depth_count():0u,r?r->program_count():0u,r?r->layout_count():0u,r?r->arena_bytes()/1024:0u);
         calls=r?r->stats.calls:0;batches=r?r->stats.batches:0;
         programs=r?r->stats.programCompiles:0;resamples=r?r->stats.resamples:0;
         fbo=r?r->stats.framebufferBinds:0;copies=r?r->stats.copies:0;reads=r?r->stats.reads:0;

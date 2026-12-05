@@ -41,6 +41,12 @@ public:
     // useful for A/B runs when the deferred path misbehaves.
     void defer_draws(bool on){deferring=on;}
     const char* error()const{return failure.c_str();}
+    // Live resource counts: a leak in the renderer shows up here first.
+    u32 surface_count()const{return u32(surfaces.size());}
+    u32 depth_count()const{return u32(depths.size());}
+    u32 program_count()const{return u32(programs.size());}
+    u32 layout_count()const{return u32(layouts.size());}
+    u32 arena_bytes()const{return u32(arena.size());}
     // Switch port: 4:3 picture rectangle inside the drawable (pillarboxed),
     // updated on every present. Used to map touch input back to 640x480.
     struct Picture {int x=0,y=0,width=640,height=480,drawable_width=640,drawable_height=480;} picture{};
