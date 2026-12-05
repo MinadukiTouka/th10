@@ -151,6 +151,7 @@ std::set<int> fingers;              // currently down pointer ids
 std::uint32_t bomb_serial=0, escape_serial=0;
 double fire_until=0;                // release grace, seconds on host::seconds()
 int bomb_side=1;                    // +1 right black bar (right-handed), -1 left bar
+bool cheat_move=false;              // uncapped touch movement (launcher option)
 
 touhou::input::TouchState touch_state(){
     touhou::input::TouchState s;if(!session||!session->app)return s;u32 raw[8];application_touch_state(session->app,raw);float values[5];std::memcpy(values,raw+3,20);
@@ -171,6 +172,13 @@ extern "C" JNIEXPORT void JNICALL Java_com_zun_th10_GameActivity_nativeTapEsc(JN
 // port: right-handed -> right bar, left-handed -> left bar.
 extern "C" JNIEXPORT void JNICALL Java_com_zun_th10_GameActivity_nativeSetHandedness(JNIEnv*,jclass,jint leftHanded){
     bomb_side=leftHanded?-1:1;
+}
+
+// Called from GameActivity: uncapped ("cheat") touch movement, as in the TH08
+// port. The gesture layer then reports mode 2, which MotionTrack treats as an
+// absolute displacement: no per-frame speed cap and no focus ratio.
+extern "C" JNIEXPORT void JNICALL Java_com_zun_th10_GameActivity_nativeSetCheatMove(JNIEnv*,jclass,jboolean on){
+    cheat_move=on!=JNI_FALSE;
 }
 
 namespace {
@@ -267,6 +275,7 @@ void native_input(Application* app){
     const auto now=host::seconds();
     const bool firing=!fingers.empty()||now<fire_until;
     gestures.controls(firing,fingers.size()>1,bomb_serial,escape_serial,0,0);
+    gestures.unlimited=cheat_move;
 
     auto& snapshot=app->input.snapshot;std::memset(&snapshot,0,sizeof(snapshot));snapshot.focused=1;
     const u8* physical=SDL_GetKeyboardState(nullptr);

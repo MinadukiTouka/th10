@@ -41,8 +41,12 @@ public class GameActivity extends SDLActivity {
     /** 1 = left-handed: the bomb bar and the overlay move to the left side. */
     private static native void nativeSetHandedness(int leftHanded);
 
+    /** Uncapped touch movement: the drag is handed to the player 1:1. */
+    private static native void nativeSetCheatMove(boolean on);
+
     private static final String PREFS = "port";
     private static final String KEY_LEFT_HANDED = "left_handed";
+    private static final String KEY_CHEAT_MOVE = "cheat_move";
 
     private LinearLayout overlay;
 
@@ -69,6 +73,18 @@ public class GameActivity extends SDLActivity {
         return p.getBoolean(KEY_LEFT_HANDED, false);
     }
 
+    private static void pushCheatMove(boolean on) {
+        try {
+            nativeSetCheatMove(on);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private boolean isCheatMove() {
+        SharedPreferences p = getSharedPreferences(PREFS, MODE_PRIVATE);
+        return p.getBoolean(KEY_CHEAT_MOVE, false);
+    }
+
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -80,8 +96,9 @@ public class GameActivity extends SDLActivity {
     @Override
     protected void onResume() {
         super.onResume();
-        // The launcher can change the handedness while the game task is alive.
+        // The launcher can change these while the game task is alive.
         pushHandedness(isLeftHanded());
+        pushCheatMove(isCheatMove());
         placeOverlay();
         requestDisplayRefreshRate();
     }
@@ -162,6 +179,7 @@ public class GameActivity extends SDLActivity {
         mLayout.addView(overlay, overlayParams());
         overlay.bringToFront();
         pushHandedness(isLeftHanded());
+        pushCheatMove(isCheatMove());
     }
 
     /** Put the overlay in the top corner of the dominant hand. */

@@ -40,6 +40,7 @@ import java.util.List;
 public class LauncherActivity extends Activity {
     private static final String PREFS = "port";
     private static final String KEY_LEFT_HANDED = "left_handed";
+    private static final String KEY_CHEAT_MOVE = "cheat_move";
     /** Assets that may be bundled; the -full build has all three. */
     private static final String[] BUNDLED = {"th10.dat", "thbgm.dat", "msgothic.ttc"};
 
@@ -48,6 +49,8 @@ public class LauncherActivity extends Activity {
     private TextView progress;
     private Button play;
     private Button handed;
+    private Button cheat;
+    private TextView cheatHint;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -103,13 +106,30 @@ public class LauncherActivity extends Activity {
         });
         root.addView(handed);
 
+        cheat = button(labelForCheatMove());
+        cheat.setOnClickListener(v -> {
+            setCheatMove(!isCheatMove());
+            cheat.setText(labelForCheatMove());
+            cheatHint.setText(cheatHintText());
+            refresh();
+        });
+        root.addView(cheat);
+
+        cheatHint = new TextView(this);
+        cheatHint.setText(cheatHintText());
+        cheatHint.setTextSize(12f);
+        cheatHint.setTextColor(0xFF9A9AA5);
+        cheatHint.setPadding(0, dp(2), 0, 0);
+        root.addView(cheatHint);
+
         Button again = button("重新检查");
         again.setOnClickListener(v -> refresh());
         root.addView(again);
 
         TextView help = new TextView(this);
-        help.setText("把 th10.dat 与 thbgm.dat 放进 Download/th10/ 就能玩。\n"
-                + "也可以用 adb 推到 /sdcard/Android/data/com.zun.th10/files/th10/，这样不需要任何权限。\n"
+        help.setText("把 th10.dat 与 thbgm.dat 用 MT 管理器（或其它能访问 Android/data 的文件管理器）放进：\n"
+                + "/sdcard/Android/data/com.zun.th10/files/th10/\n"
+                + "应用不申请存储权限，所以不会弹权限框；不想用文件管理器的话也可以用 adb push 推到同一路径。\n"
                 + "存档（scoreth10.dat、th10.cfg、replay/）写在 /sdcard/Android/data/com.zun.th10/files/th10-save/。\n\n"
                 + "触屏：按住拖动移动并射击，第二根手指 = 低速。\n"
                 + "Bomb = 点画面一侧的黑边（右手模式在右侧，左手模式在左侧）。\n"
@@ -146,6 +166,24 @@ public class LauncherActivity extends Activity {
     private String labelForHandedness() {
         return "触屏惯用手：" + (isLeftHanded() ? "左手（Esc 右上 / Bomb 左侧黑边）"
                                                : "右手（Esc 左上 / Bomb 右侧黑边）");
+    }
+
+    private boolean isCheatMove() {
+        return prefs().getBoolean(KEY_CHEAT_MOVE, false);
+    }
+
+    private void setCheatMove(boolean on) {
+        prefs().edit().putBoolean(KEY_CHEAT_MOVE, on).apply();
+    }
+
+    private String labelForCheatMove() {
+        return "作弊移动：" + (isCheatMove() ? "开启（自机不限速）" : "关闭（原版速度）");
+    }
+
+    private String cheatHintText() {
+        return isCheatMove()
+                ? "拖动 1:1 跟手、不再限速，Focus 也不会减速。"
+                : "开启后拖动不再限速、Focus 不减速（参考永夜抄的作弊移动）。";
     }
 
     // ------------------------------------------------------------------ launch
