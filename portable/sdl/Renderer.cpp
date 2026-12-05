@@ -145,6 +145,15 @@ Renderer::GPU& Renderer::surface(u32 h){
 }
 Renderer::GPU& Renderer::target(u32 id,u32 depthId){auto& g=surface(id);GLuint buffer=0;bool stencil=false;if(depthId){auto& d=depths[depthId];if(!d.buffer){auto s=resolve(owner,depthId);d.stencil=s.format==PixelFormat::Depth24Stencil8;glGenRenderbuffers(1,&d.buffer);glBindRenderbuffer(GL_RENDERBUFFER,d.buffer);glRenderbufferStorage(GL_RENDERBUFFER,d.stencil?GL_DEPTH24_STENCIL8:s.format==PixelFormat::Depth16?GL_DEPTH_COMPONENT16:GL_DEPTH_COMPONENT24,s.width,s.height);}buffer=d.buffer;stencil=d.stencil;}bind_framebuffer(GL_FRAMEBUFFER,g.framebuffer);if(g.attached!=buffer){glFramebufferRenderbuffer(GL_FRAMEBUFFER,GL_DEPTH_ATTACHMENT,GL_RENDERBUFFER,buffer);glFramebufferRenderbuffer(GL_FRAMEBUFFER,GL_STENCIL_ATTACHMENT,GL_RENDERBUFFER,stencil?buffer:0);g.attached=buffer;}return g;}
 void Renderer::prepare(u32 h){execute();surface(h);}
+// Colour carried by a 4-vertex quad, or all-ones when it has no diffuse channel.
+// Instanced batches need one colour per instance, so a quad whose vertices
+// disagree falls back to the ordinary batch path.
+u32 quad_color(const u8* vertex,u32 stride,u32 diffuse){
+    if(diffuse==VertexAttributes::absent)return 0xffffffffu;
+    u32 value;std::memcpy(&value,vertex+diffuse,4);
+    for(u32 i=1;i<4;i++){u32 other;std::memcpy(&other,vertex+i*stride+diffuse,4);if(other!=value)return ~0u;}
+    return value;
+}
 void Renderer::draw(Topology primitive,u32 count,const void* data,u32 stride,const void* index,IndexType indexFormat){
  stats.calls++;state.stride=stride;
  if(index||primitive<Topology::Triangles||primitive>Topology::Fan){flush();issue(state,primitive,count,data,vertex_count(primitive,count)*stride,index,indexFormat,nullptr,0);return;}

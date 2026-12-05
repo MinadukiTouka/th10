@@ -64,7 +64,7 @@ private:
     std::map<std::array<u32,6>,GLuint> layouts;GLuint currentLayout=0;
     GLuint resampleProgram=0,resampleVao=0,weightTexture=0;
     Program generic{};bool warming=true,buildingGeneric=false;Program* program=nullptr;
-    Stream vertices{},indices{},instances{};State batchState{};    std::vector<u8> batchBytes,quad,worlds,pixels;bool batching=false,instancing=false;
+    Stream vertices{},indices{},instances{};State batchState{};    std::vector<u8> batchBytes,quad,worlds,pixels;u32 quadBytes=0;bool batching=false,instancing=false;
     // Deferred draw queue: one arena holds every vertex/instance blob of a frame,
     // so the frame is uploaded with a single glBufferData instead of one
     // glBufferSubData (plus one bind) per batch. Commands keep their State copy
