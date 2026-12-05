@@ -76,7 +76,7 @@ adb push th10.dat thbgm.dat /sdcard/Android/data/com.zun.th10/files/th10/
 
 - 原生层：`ndk-build`（SDL2 2.32.10 + FreeType 2.15.0 + 游戏 + host）→ `libmain.so`
 - 打包：Gradle 9.8.2 + AGP 9.4.1 + JDK 17，NDK r27b，minSdk 26 / target 36，arm64-v8a
-- 源码版本 `1.0.6a`（实验分支）；已发布版本 [v1.0.2](https://github.com/MinadukiTouka/th10/releases/tag/v1.0.2)
+- 当前版本 [v1.1.0](https://github.com/MinadukiTouka/th10/releases/tag/v1.1.0)
 - 公开包只内置字体（约 14 MB）；另有内置全部数据的 `-full` 自用包（约 425 MB），不对外提供
 
 ### 性能与已知问题
@@ -85,7 +85,7 @@ adb push th10.dat thbgm.dat /sdcard/Android/data/com.zun.th10/files/th10/
 在 GPU 较弱的机器（如荣耀 JDY-AN00 / Mali-G57）上，画面特效密集时会掉帧（boss 光轮、符卡演出、
 自机死亡闪烁、敌机受击闪烁等）。已定位为**渲染提交开销**：同一场景关掉 GL 提交后 `step` 从约 20 ms
 降到约 2 ms，游戏逻辑本身只占 2–3 ms；draw call 从 ~30 涨到 ~110 时帧率从 60 掉到 12–15。
-1.0.6a 尝试了 uniform 打包（调用数约减 30%，帧时间无可见变化），1.0.6b 尝试了顶点环形缓冲（本机更慢，已回退）。
+**1.1.0 已把这条修掉**：整帧的顶点数据只上传一次、draw 命令排队回放，每帧缓冲上传从 36–75 次降到 1 次，提交耗时从 15–25 ms 降到 2–3 ms，特效场景在 Adreno 740 上稳定 60 fps。1.0.6a 的 uniform 打包（调用约减 30%）和 1.0.6b 的顶点环形缓冲（更慢，已回退）是这之前的两次尝试。
 
 运行时诊断：日志在 `Android/data/com.zun.th10/files/th10-save/th10-android.log`，每 600 帧或 5 秒一行。
 
@@ -105,6 +105,7 @@ adb push th10.dat thbgm.dat /sdcard/Android/data/com.zun.th10/files/th10/
 | [`1.0.2`](https://github.com/MinadukiTouka/th10/releases/tag/v1.0.2) | 圆形「Esc」按钮、拖进黑边修复、Bomb 与惯用手、公开包 / `-full` 分包（当前发布版） |
 | `1.0.5` | 恢复 1.0.3 的节奏策略，加入逐帧诊断 |
 | `1.0.6a` | 矩阵 / 向量打包上传（实验） |
+| **`1.1.0`** | 整帧一次顶点上传（draw 命令队列）、作弊移动开关、回放改 .rpyv 旁挂 |
 | `1.0.6b` | 顶点环形缓冲（实验，已回退） |
 
 ---
@@ -171,8 +172,7 @@ Keyboard: arrows to move, `Z` shoot, `X` bomb, `Shift` focus, `Esc` pause.
 
 - Native: `ndk-build` (SDL2 2.32.10 + FreeType 2.15.0 + game + host) → `libmain.so`
 - Packaging: Gradle 9.8.2 + AGP 9.4.1 + JDK 17, NDK r27b, minSdk 26 / target 36, arm64-v8a
-- Source is at `1.0.6a` (experimental branch); the published release is
-  [v1.0.2](https://github.com/MinadukiTouka/th10/releases/tag/v1.0.2)
+- Current release: [v1.1.0](https://github.com/MinadukiTouka/th10/releases/tag/v1.1.0)
 - The public build bundles only the font (about 14 MB); a private `-full` build with all data
   (about 425 MB) is not distributed
 
@@ -183,7 +183,7 @@ which holds on a OnePlus PJE110. On weaker GPUs (e.g. Honor JDY-AN00 / Mali-G57)
 effect-heavy scenes (boss light wheels, spell card effects, player death flash, enemy hit flash).
 Measurements show this is **draw submission cost**: with GL submission disabled the same scene drops from
 about 20 ms to about 2 ms per frame while the game logic itself needs 2–3 ms, and going from ~30 to ~110 draw
-calls per frame takes the frame rate from 60 to 12–15. 1.0.6a packed uniforms (about 30 % fewer calls, no
+calls per frame takes the frame rate from 60 to 12–15. **1.1.0 fixes this**: the frame's vertex data is uploaded once and the draw commands are replayed in order - buffer uploads drop from 36-75 to 1 per frame and submission time from 15-25 ms to 2-3 ms, holding 60 fps in effect scenes on an Adreno 740. 1.0.6a packed uniforms (about 30 % fewer calls, no
 visible change); 1.0.6b tried a vertex ring buffer (slower on that device, reverted).
 
 Runtime diagnostics live in `Android/data/com.zun.th10/files/th10-save/th10-android.log`, one line every
@@ -205,6 +205,7 @@ Runtime diagnostics live in `Android/data/com.zun.th10/files/th10-save/th10-andr
 | [`1.0.2`](https://github.com/MinadukiTouka/th10/releases/tag/v1.0.2) | Round Esc button, drag-into-bar fix, bomb and handedness, public / `-full` split (current release) |
 | `1.0.5` | Restored the 1.0.3 pacing strategy, per-frame diagnostics |
 | `1.0.6a` | Packed matrix / vector uploads (experimental) |
+| **`1.1.0`** | One vertex upload per frame (draw command queue), cheat-move option, .rpyv replay sidecar |
 | `1.0.6b` | Vertex ring buffer (experimental, reverted) |
 
 ---
@@ -270,8 +271,7 @@ adb push th10.dat thbgm.dat /sdcard/Android/data/com.zun.th10/files/th10/
 
 - ネイティブ層: `ndk-build`（SDL2 2.32.10 + FreeType 2.15.0 + ゲーム + host）→ `libmain.so`
 - パッケージング: Gradle 9.8.2 + AGP 9.4.1 + JDK 17、NDK r27b、minSdk 26 / target 36、arm64-v8a
-- ソースのバージョンは `1.0.6a`（実験ブランチ）。公開版は
-  [v1.0.2](https://github.com/MinadukiTouka/th10/releases/tag/v1.0.2)
+- 現行リリース: [v1.1.0](https://github.com/MinadukiTouka/th10/releases/tag/v1.1.0)
 - 公開版はフォントのみ同梱（約 14 MB）。全データを同梱した `-full` 版（約 425 MB）は配布していません
 
 ### 性能と既知の問題
@@ -281,7 +281,7 @@ adb push th10.dat thbgm.dat /sdcard/Android/data/com.zun.th10/files/th10/
 （ボスの光輪、スペルカード演出、自機の死亡フラッシュ、敵の被弾フラッシュなど）でフレームレートが
 低下します。計測の結果、原因は**描画コマンドの送信コスト**です: GL 送信を止めると同シーンで
 1 フレームの `step` が約 20 ms から約 2 ms に下がり、ゲームロジック自体は 2–3 ms しか使いません。
-draw call が ~30 から ~110 に増えると 60 fps が 12–15 fps まで落ちます。1.0.6a で uniform の
+draw call が ~30 から ~110 に増えると 60 fps が 12–15 fps まで落ちます。**1.1.0 で解消済み**: フレームの頂点データを 1 回だけアップロードし、描画コマンドを順に再生する方式に変更（バッファ転送 36–75 回 → 1 回、送信 15–25 ms → 2–3 ms、Adreno 740 ではエフェクト多用時も 60 fps）。1.0.6a で uniform の
 パッキング（呼び出し約 30 % 削減、フレーム時間はほぼ変化なし）、1.0.6b で頂点リングバッファ
 （この端末では遅くなったため撤回）を試しました。
 
@@ -303,6 +303,7 @@ draw call が ~30 から ~110 に増えると 60 fps が 12–15 fps まで落�
 | [`1.0.2`](https://github.com/MinadukiTouka/th10/releases/tag/v1.0.2) | 円形「Esc」ボタン、黒帯ドラッグ修正、ボムと利き手、公開版 / `-full` 版の分離（現行リリース） |
 | `1.0.5` | 1.0.3 のペーシング方式に戻し、フレーム診断を追加 |
 | `1.0.6a` | 行列・ベクトルのパッキング（実験） |
+| **`1.1.0`** | 1 フレーム 1 回の頂点アップロード（描画コマンドキュー）、チート移動、.rpyv サイドカー |
 | `1.0.6b` | 頂点リングバッファ（実験、撤回） |
 
 ---
