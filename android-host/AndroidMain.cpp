@@ -70,69 +70,6 @@ struct Session {
 std::unique_ptr<Session> session;
 std::string failure;
 
-// Resident set size in KB: a leak shows up here long before fps collapses.
-static long process_rss_kb(){
-    FILE* f=std::fopen("/proc/self/statm","r");if(!f)return 0;
-    long total=0,resident=0;const int n=std::fscanf(f,"%ld %ld",&total,&resident);std::fclose(f);
-    return n==2?resident*(sysconf(_SC_PAGESIZE)/1024):0;
-}
-// Frame timing for th10-android.log. Diagnostics only: nothing here changes what
-// the loop does, it just makes "60 fps" falsifiable (the game's own counter only
-// reports the logic rate).
-struct FrameTiming {
-    double step=0,present=0,since=0;u32 frames=0;
-    double max_step=0,max_delta=0,cpu_start=0,audio_sum=0,audio_max=0;
-    u32 jank20=0,jank33=0,jank50=0,skips=0;
-    u32 calls=0,batches=0,programs=0,resamples=0,fbo=0,copies=0,reads=0,uni=0,buf=0,draws=0,psw=0,vsw=0,tparam=0;
-    void add(double s,double p,double delta){
-        step+=s;present+=p;
-        if(s>max_step)max_step=s;
-        if(delta>max_delta)max_delta=delta;
-        if(delta>.020)++jank20;
-        if(delta>.033)++jank33;
-        if(delta>.050)++jank50;
-        if(!frames++)since=host::seconds()-s-p;
-    }
-    void audio(double d){audio_sum+=d;if(d>audio_max)audio_max=d;}
-    // Report every 600 frames, or every 5 s when the frame rate collapses (that is
-    // exactly when a window would otherwise take minutes to fill).
-    bool due() const {return frames>=600||(frames&&host::seconds()-since>5.0);}
-    void report(const touhou::sdl::Renderer* r,u64 io_max,u64 io_slow,u64 io_reads,u64 io_total,double cpu){
-        const double elapsed=host::seconds()-since;
-        const double used=std::max(0.,cpu-cpu_start);
-        host::log("timing (ms/frame): step %.2f/%.2f present %.2f fps %.1f | delta max %.1f | "
-                  "jank>20 %u >33 %u >50 %u skips %u | cpu %.0f%% | calls %.0f batches %.0f "
-                  "prog %.1f resample %.1f fbo %.1f copy %.1f read %.1f | glcalls uni %.1f buf %.1f draw %.1f prog %.1f vao %.1f texpar %.1f | audio %.2f/%.2f "
-                  "| io max %.1f slow %llu reads %llu avg %.2f | rss %ldKB | res surf %u depth %u prog %u vao %u arena %uKB",
-            step*1000/frames,max_step*1000,present*1000/frames,
-            elapsed>0?frames/elapsed:0.,max_delta*1000,jank20,jank33,jank50,skips,
-            elapsed>0?used/elapsed*100:0.,
-            r?double(r->stats.calls-calls)/frames:0.,r?double(r->stats.batches-batches)/frames:0.,
-            r?double(r->stats.programCompiles-programs)/frames:0.,
-            r?double(r->stats.resamples-resamples)/frames:0.,
-            r?double(r->stats.framebufferBinds-fbo)/frames:0.,
-            r?double(r->stats.copies-copies)/frames:0.,
-            r?double(r->stats.reads-reads)/frames:0.,
-            r?double(r->stats.uniformCalls-uni)/frames:0.,
-            r?double(r->stats.bufferCalls-buf)/frames:0.,
-            r?double(r->stats.drawCalls-draws)/frames:0.,
-            r?double(r->stats.programSwitches-psw)/frames:0.,
-            r?double(r->stats.vaoSwitches-vsw)/frames:0.,
-            r?double(r->stats.texParamCalls-tparam)/frames:0.,
-            audio_sum*1000/frames,audio_max*1000,io_max/1000.0,
-            static_cast<unsigned long long>(io_slow),static_cast<unsigned long long>(io_reads),
-            io_reads?double(io_total)/1000.0/double(io_reads):0.,process_rss_kb(),
-            r?r->surface_count():0u,r?r->depth_count():0u,r?r->program_count():0u,r?r->layout_count():0u,r?r->arena_bytes()/1024:0u);
-        calls=r?r->stats.calls:0;batches=r?r->stats.batches:0;
-        programs=r?r->stats.programCompiles:0;resamples=r?r->stats.resamples:0;
-        fbo=r?r->stats.framebufferBinds:0;copies=r?r->stats.copies:0;reads=r?r->stats.reads:0;
-        uni=r?r->stats.uniformCalls:0;buf=r?r->stats.bufferCalls:0;draws=r?r->stats.drawCalls:0;
-        psw=r?r->stats.programSwitches:0;vsw=r?r->stats.vaoSwitches:0;tparam=r?r->stats.texParamCalls:0;
-        step=present=max_step=max_delta=0;frames=0;jank20=jank33=jank50=skips=0;
-        audio_sum=audio_max=0;since=0;cpu_start=cpu;
-    }
-} timing;
-
 Application* open_game(u32 seed){
     session=std::make_unique<Session>();auto& s=*session;sdl_files_root(0);u32 rng[]{seed,0};std::memcpy(&s.random,rng,8);std::memcpy(&s.visual,rng,8);
     s.files=files_create();if(!s.files||!files_attach(s.files,"th10.dat")){failure="Unable to open th10.dat";return nullptr;}
@@ -285,45 +222,11 @@ void native_input(Application* app){
         snapshot.virtual_keys[16]!=0,snapshot.virtual_keys[37]||snapshot.virtual_keys[38]||snapshot.virtual_keys[39]||snapshot.virtual_keys[40]);
     for(const auto& k:keyboard_map)if(sample.keys[k.vk]||(k.vk>=160&&k.vk<=165&&sample.keys[16+(k.vk-160)/2]))key(snapshot,k.scan,k.vk);
     if(app->world)app->world->motion.target(sample.motion,sample.x,sample.y);
-    // Touch diagnostics: one line per second while a finger is down. Kept in the
-    // release build on purpose - it is the only way to see the mapped state on a
-    // device without a debugger, and it costs one branch per frame.
-    if(!fingers.empty()){
-        static u32 touch_frames=0;
-        if((++touch_frames%60)==0){
-            const auto ts=touch_state();
-            host::log("touch: ctx=%d ready=%d inst=%d pos=%.1f,%.1f motion=%d target=%.1f,%.1f",
-                ts.context,int(ts.ready),ts.instance,ts.x,ts.y,sample.motion,sample.x,sample.y);
-        }
-    }
 }
 }
 
 // The game's monotonic() clock: seconds of running loop (TimeHost.cpp).
 extern double th10_loop_elapsed;
-
-extern "C" void host_io_take(u64*,u64*,u64*,u64*);
-extern "C" void renderer_skip_gpu(bool);
-extern "C" void renderer_skip_upload(bool);
-extern "C" void renderer_defer_draws(bool);
-// Resident set size in KB: a leak shows up here long before fps collapses.
-static long process_rss_kb(){
-    FILE* f=std::fopen("/proc/self/statm","r");if(!f)return 0;
-    long total=0,resident=0;const int n=std::fscanf(f,"%ld %ld",&total,&resident);std::fclose(f);
-    return n==2?resident*(sysconf(_SC_PAGESIZE)/1024):0;
-}
-// /proc/self/stat utime+stime: separates CPU-bound frames from blocked ones.
-static double process_cpu_seconds(){
-    FILE* f=std::fopen("/proc/self/stat","r");if(!f)return 0;
-    char buffer[1024]{};const size_t n=std::fread(buffer,1,sizeof(buffer)-1,f);std::fclose(f);buffer[n]=0;
-    const char* close=std::strrchr(buffer,')');if(!close)return 0;
-    long utime=0,stime=0;int field=3;
-    for(char* token=std::strtok(const_cast<char*>(close+1)," ");token;token=std::strtok(nullptr," "),++field){
-        if(field==14)utime=std::strtol(token,nullptr,10);
-        else if(field==15){stime=std::strtol(token,nullptr,10);break;}
-    }
-    return double(utime+stime)/100.0;
-}
 
 int main(int,char**){
     host::locate_data(0,nullptr);
@@ -341,12 +244,12 @@ int main(int,char**){
     host::log("th10-android: starting (seed %u)",seed);
     Application* app=open_game(seed);
     if(!app){fatal(failure);return 1;}
-    log_diagnostics();
+    log_diagnostics();host::log_flush();
 
     constexpr double interval=touhou::sdl::FrameCadence::interval;
     double accumulator=0;
-    double previous=host::seconds(),audio_remainder=0,last_flush=host::seconds();
-    bool running=true,foreground=true,gpu_skipped=false,upload_skipped=false,draws_deferred=true;int result=0;
+    double previous=host::seconds(),audio_remainder=0;
+    bool running=true,foreground=true;int result=0;
     while(running&&!result){
         SDL_Event e;while(SDL_PollEvent(&e)){
             if(e.type==SDL_QUIT)running=false;
@@ -357,19 +260,6 @@ int main(int,char**){
         }
         if(!foreground){SDL_Delay(16);continue;}
 
-        // Diagnostic: create <save>/skipgpu to measure the same scene without any
-        // GL submission (splits game logic from rendering cost).
-        {
-            static u32 toggle=0;
-            if((++toggle%60)==0){
-                const bool want=host::exists(host::paths().save+"/skipgpu");
-                if(want!=gpu_skipped){gpu_skipped=want;renderer_skip_gpu(want);host::log("skipgpu: %d",int(want));}
-                const bool wantu=host::exists(host::paths().save+"/skipupload");
-                if(wantu!=upload_skipped){upload_skipped=wantu;renderer_skip_upload(wantu);host::log("skipupload: %d",int(wantu));}
-                const bool wantd=!host::exists(host::paths().save+"/nodefer");
-                if(wantd!=draws_deferred){draws_deferred=wantd;renderer_defer_draws(wantd);host::log("deferdraw: %d",int(wantd));}
-            }
-        }
         const double now=host::seconds(),delta=std::clamp(now-previous,0.,.1);previous=now;
         th10_loop_elapsed+=delta;audio_remainder+=delta*1000;const auto milliseconds=u32(std::floor(audio_remainder));audio_remainder-=milliseconds;
         app->audio.advance(milliseconds);
@@ -390,36 +280,13 @@ int main(int,char**){
         ticks=std::min(ticks,2u);
         if(ticks)accumulator=std::max(0.,accumulator-ticks*interval);
         if(!ticks){
-            ++timing.skips;
             app->engine.device.present_frame();
-            timing.add(0,0,delta);
-            const double skipped=host::seconds();if(skipped-last_flush>2.0){host::log_flush();last_flush=skipped;}
             continue;
         }
         if(renderer)renderer->defer=true;
-        const touhou::sdl::Statistics before=renderer?renderer->stats:touhou::sdl::Statistics{};
-        const double started=host::seconds();
         for(u32 n=0;n<ticks&&!result;++n){native_input(app);result=app->step(true);}
-        const double stepped=host::seconds();
-        static double last_hitch=0;
-        if(stepped-started>0.080&&renderer&&stepped-last_hitch>1.0){last_hitch=stepped;
-            host::log("hitch: step %.0fms ticks %u | calls +%u batches +%u programs +%u resamples +%u",
-                (stepped-started)*1000,ticks,renderer->stats.calls-before.calls,
-                renderer->stats.batches-before.batches,
-                renderer->stats.programCompiles-before.programCompiles,
-                renderer->stats.resamples-before.resamples);
-        }
         if(renderer){renderer->commit();renderer->defer=false;}
-        const double pump_began=host::seconds();
         sdl_audio_pump();
-        const double after=host::seconds();
-        timing.audio(after-pump_began);
-        timing.add(stepped-started,after-stepped,delta);
-        if(timing.due()){
-            u64 io_max=0,io_slow=0,io_reads=0,io_total=0;host_io_take(&io_max,&io_slow,&io_reads,&io_total);
-            timing.report(renderer,io_max,io_slow,io_reads,io_total,process_cpu_seconds());
-        }
-        if(after-last_flush>2.0){host::log_flush();last_flush=after;}
     }
     if(result==2){fatal("The game stopped with an error ("+std::to_string(app->error)+")");return 1;}
     host::log("loop exit: result=%d running=%d quitting=%u",result,int(running),session?session->quitting:0u);

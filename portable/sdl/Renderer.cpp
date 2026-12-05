@@ -19,8 +19,6 @@ namespace touhou::sdl {
 namespace {
 // Diagnostic switch: when set, issue() counts draws but submits no GL work, so a
 // frame's cost can be split into game logic and rendering.
-bool g_skip_gpu=false;
-bool g_skip_upload=false;
 Renderer* active=nullptr;
 // One SDL GL context is active per Wasm module. Cache only states owned here;
 // clear() also updates the write masks so a later draw restores them correctly.
@@ -119,7 +117,6 @@ u32 Renderer::upload(Stream& s,GLenum target,const void* bytes,u32 count,u32 min
  // WebGL drivers. Draw order, vertex bytes and simulation are unchanged.
  glBufferData(target,count,bytes,GL_STREAM_DRAW);stats.bufferReplacements++;return 0;
 #else
- if(g_skip_upload)return 0;
  u32 offset=(s.used+3)&~3u;
  if(s.frame!=stats.frames||offset+count>s.size){s.size=std::max({s.size,minimum,count});glBufferData(target,s.size,nullptr,GL_STREAM_DRAW);stats.bufferReplacements++;++stats.bufferCalls;s.used=offset=0;s.frame=stats.frames;}
  glBufferSubData(target,offset,count,bytes);stats.bufferSubUpdates++;++stats.bufferCalls;s.used=offset+count;return offset;
@@ -163,13 +160,10 @@ void Renderer::draw(Topology primitive,u32 count,const void* data,u32 stride,con
  const auto* src=static_cast<const u8*>(data);const size_t start=batchBytes.size(),size=count*3*stride;stats.copiedBytes+=size;batchBytes.resize(start+size);auto* dest=batchBytes.data()+start;
  if(primitive==Topology::Triangles)std::memcpy(dest,src,size);else if(count){std::memcpy(dest,src,3*stride);dest+=3*stride;for(u32 i=1;i<count;i++){u32 a=primitive==Topology::Fan?0:i&1?i+1:i,b=primitive==Topology::Fan?i+1:i&1?i:i+1,c=i+2;for(u32 v:{a,b,c}){std::memcpy(dest,src+v*stride,stride);dest+=stride;}}}batchCount+=count;if(batchBytes.size()>=1048576)flush();
 }
-extern "C" void renderer_skip_gpu(bool on){g_skip_gpu=on;}
-extern "C" void renderer_skip_upload(bool on){g_skip_upload=on;}
-extern "C" void renderer_defer_draws(bool on){if(auto* r=current())r->defer_draws(on);}
 void Renderer::flush(){if(!batching)return;batching=false;if(instancing)issue(batchState,Topology::Strip,2,quad.data(),quad.size(),nullptr,IndexType::UInt16,worlds.size()>68?worlds.data():nullptr,worlds.size()>68?worlds.size():0);else issue(batchState,Topology::Triangles,batchCount,batchBytes.data(),batchBytes.size(),nullptr,IndexType::UInt16,nullptr,0);batchBytes.clear();worlds.clear();batchCount=0;instancing=false;}
 void Renderer::discard(){batching=instancing=false;batchBytes.clear();worlds.clear();batchCount=0;commands.clear();arena.clear();}
 void Renderer::issue(const State& d,Topology primitive,u32 count,const void* data,u32 size,const void* index,IndexType indexFormat,const void* instance,u32 instanceSize){
-    stats.batches++;if(g_skip_gpu){++stats.calls;return;}
+    stats.batches++;
     // Indexed draws are rare; they keep the immediate path. Everything else is
     // queued so a whole frame is one buffer upload.
     if(index||!deferring){execute();issue_now(d,primitive,count,data,size,index,indexFormat,instance,instanceSize,~0u,~0u,instance!=nullptr);return;}
