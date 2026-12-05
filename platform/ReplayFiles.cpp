@@ -1,6 +1,12 @@
 #include "ReplayFiles.hpp"
 #include "../game/TextFormat.hpp"
+#include <string>
 namespace th10::browser {
+std::string replay_motion_path(const std::string& replay_path){
+    std::string path=replay_path;
+    if(path.size()>4&&path.compare(path.size()-4,4,".rpy")==0)path.erase(path.size()-4);
+    return path+".rpyv";
+}
 ReplayDocument::ReplayDocument(FileSystem& f,u32 mode_flags):files(f),flags(mode_flags){game_flags=&flags;dictionary=history;}
 ReplayDocument::~ReplayDocument(){close();}
 i32 ReplayDocument::load(const char* name){close();memory.clear();value.initialize();const i32 result=load_replay(value,name,*this);if(result){memory.clear();value.initialize();}return result;}
@@ -32,6 +38,15 @@ ReplayWriter::ReplayWriter(FileSystem& f,ReplayCalendar& clock,GameEconomy& econ
 }
 ReplayWriter::~ReplayWriter(){close_and_unlock();}
 i32 ReplayWriter::save(Replay& replay,const char* file,const char* name,const std::vector<u8>& trailer){write_failed=false;motion_trailer=&trailer;const i32 result=save_replay(replay,file,name,*this);close_and_unlock();motion_trailer=nullptr;memory.clear();return write_failed?-1:result;}
+i32 ReplayWriter::write_sidecar(const char* file,const std::vector<u8>& data){
+    if(data.empty())return 0;
+    const std::string path=replay_motion_path(std::string("replay/")+file);
+    const auto handle=files.host.open(path.c_str(),true);
+    if(handle==0xffffffff)return -1;
+    const auto written=files.host.write(handle,data.data(),u32(data.size()));
+    files.host.close(handle);
+    return written==data.size()?0:-1;
+}
 u8* ReplayWriter::allocate_bytes(u32 bytes){return memory.allocate(bytes);}
 void ReplayWriter::release_bytes(void* bytes){memory.release(bytes);}
 void ReplayWriter::open(const char* name){close_and_unlock();output=files.host.open(name,true);}

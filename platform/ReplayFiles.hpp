@@ -6,6 +6,9 @@
 namespace th10::browser {
 struct ReplayCalendar {virtual ReplayDate local_date(i32 timestamp)=0;virtual i32 timestamp()=0;};
 ReplayCalendar& default_calendar();
+// "replay/th10_01.rpy" -> "replay/th10_01.rpyv": the motion sidecar sits next to
+// the replay with the extension swapped (same convention as the TH08 port).
+std::string replay_motion_path(const std::string& replay_path);
 struct ReplayDocument final : ReplayFileEnvironment {
     FileSystem& files;MemoryPool memory;Replay value{};
     u32 flags=0,input=0xffffffff;u8 history[8192]{};
@@ -28,6 +31,9 @@ struct ReplayWriter final : ReplaySaveEnvironment {
     ReplayWriter(FileSystem&,ReplayCalendar&,GameEconomy&,const double& active,const double& total,bool chinese);
     ~ReplayWriter();
     i32 save(Replay& replay,const char* file,const char* name,const std::vector<u8>& trailer={});
+    // Per-frame touch movement goes into "<file>.rpyv" next to the replay, so the
+    // .rpt itself keeps exactly the bytes the original game writes.
+    i32 write_sidecar(const char* file,const std::vector<u8>& data);
     u8* allocate_bytes(u32 bytes) override;
     void release_bytes(void* bytes) override;
     void create_directory(const char*) override {} // Paths are keys in this player's file store.

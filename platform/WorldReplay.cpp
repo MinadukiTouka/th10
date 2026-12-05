@@ -1,6 +1,7 @@
 #include "../game/CallbackNames.hpp"
 #include "World.hpp"
 #include "../game/ReplayResources.hpp"
+#include <string>
 #include <new>
 namespace th10::browser {
 namespace {
@@ -17,8 +18,25 @@ struct Resources final:ReplayResourceEnvironment {
     World& w;Gameplay services;explicit Resources(World& world):w(world),services(world){gameplay=&services;current=&w.state.replay;configuration=w.actors.session?w.actors.session->configuration:nullptr;chain=&w.chain;callbacks=&w.engine.callback_environment;input_callback=callback_id::ReplayUpdate;end_frame_callback=callback_id::ReplayFrame;draw_callback=callback_id::ReplayDraw;}
     i32 load(Replay& replay,const char* name) override{
         w.replay_files.flags=w.state.game.flags;const auto result=load_replay(replay,name,w.replay_files);if(result)return result;
-        char path[264];const bool demo=(w.state.game.flags&0x20)!=0;const auto length=std::strlen(name);if(length>255)return -1;const auto prefix=demo?0:7;if(prefix)std::memcpy(path,"replay/",prefix);std::memcpy(path+prefix,name,length+1);const auto handle=w.scores.files.host.open(path,false);
-        if(handle!=0xffffffff){const auto size=w.scores.files.host.size(handle);if(size>16*1024*1024){w.scores.files.host.close(handle);return -1;}std::vector<u8> bytes(size);const bool complete=w.scores.files.host.read(handle,bytes.data(),size)==size;w.scores.files.host.close(handle);if(!complete||!w.motion.load(bytes.data(),size,10))return -1;}else w.motion.clear();return 0;
+        const bool demo=(w.state.game.flags&0x20)!=0;const auto length=std::strlen(name);if(length>255)return -1;
+        const std::string base=std::string(demo?"":"replay/")+name;
+        // Movement lives in a ".rpyv" sidecar so the .rpt keeps exactly the format
+        // the original game writes (and can be read by it). Builds before 1.1.0
+        // appended the same block inside the .rpt, so fall back to that shape.
+        if(const auto sidecar=w.scores.files.host.open(replay_motion_path(base).c_str(),false);sidecar!=0xffffffff){
+            const auto size=w.scores.files.host.size(sidecar);
+            if(size>16*1024*1024){w.scores.files.host.close(sidecar);return -1;}
+            std::vector<u8> bytes(size);const bool complete=w.scores.files.host.read(sidecar,bytes.data(),size)==size;
+            w.scores.files.host.close(sidecar);
+            if(!complete||!w.motion.load(bytes.data(),size,10))return -1;
+        }else if(const auto handle=w.scores.files.host.open(base.c_str(),false);handle!=0xffffffff){
+            const auto size=w.scores.files.host.size(handle);
+            if(size>16*1024*1024){w.scores.files.host.close(handle);return -1;}
+            std::vector<u8> bytes(size);const bool complete=w.scores.files.host.read(handle,bytes.data(),size)==size;
+            w.scores.files.host.close(handle);
+            if(!complete||!w.motion.load(bytes.data(),size,10))return -1;
+        }else w.motion.clear();
+        return 0;
     }
 };
 }
@@ -32,5 +50,9 @@ i32 World::draw_replay(){Gameplay env(*this);return state.replay->draw(env,true)
 void World::finish_replay(i32 clear){Gameplay env(*this);state.replay->finish_recording(clear,env);}
 Replay* World::preview(const char* name){auto* entry=new(std::malloc(sizeof(Preview))) Preview(scores.files,state.game.flags,previews);if(entry->document.load(name)){entry->~Preview();std::free(entry);return nullptr;}entry->document.value.mode=2;previews=entry;return &entry->document.value;}
 void World::release_replay(Replay* replay){if(!replay)return;for(auto** next=&previews;*next;next=&(*next)->next){auto* entry=*next;if(&entry->document.value==replay){*next=entry->next;entry->~Preview();std::free(entry);return;}}if(replay==state.replay){destroy_replay(replay);return;}__builtin_trap();}
-void World::save_replay(const char* file,const char* name){const auto tail=motion.playing?std::vector<u8>{}:motion.trailer(10);if((motion.used()&&!motion.playing&&tail.empty())||replay_writer.save(*state.replay,file,name,tail))fail();}
+void World::save_replay(const char* file,const char* name){
+    const auto tail=motion.playing?std::vector<u8>{}:motion.trailer(10);
+    if((motion.used()&&!motion.playing&&tail.empty())||replay_writer.save(*state.replay,file,name))fail();
+    else if(!tail.empty()&&replay_writer.write_sidecar(file,tail))fail();
+}
 }

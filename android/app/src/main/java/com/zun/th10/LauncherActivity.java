@@ -50,7 +50,6 @@ public class LauncherActivity extends Activity {
     private Button play;
     private Button handed;
     private Button cheat;
-    private TextView cheatHint;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -110,17 +109,9 @@ public class LauncherActivity extends Activity {
         cheat.setOnClickListener(v -> {
             setCheatMove(!isCheatMove());
             cheat.setText(labelForCheatMove());
-            cheatHint.setText(cheatHintText());
             refresh();
         });
         root.addView(cheat);
-
-        cheatHint = new TextView(this);
-        cheatHint.setText(cheatHintText());
-        cheatHint.setTextSize(12f);
-        cheatHint.setTextColor(0xFF9A9AA5);
-        cheatHint.setPadding(0, dp(2), 0, 0);
-        root.addView(cheatHint);
 
         Button again = button("重新检查");
         again.setOnClickListener(v -> refresh());
@@ -180,11 +171,6 @@ public class LauncherActivity extends Activity {
         return "作弊移动：" + (isCheatMove() ? "开启（自机不限速）" : "关闭（原版速度）");
     }
 
-    private String cheatHintText() {
-        return isCheatMove()
-                ? "拖动 1:1 跟手、不再限速，Focus 也不会减速。"
-                : "开启后拖动不再限速、Focus 不减速（参考永夜抄的作弊移动）。";
-    }
 
     // ------------------------------------------------------------------ launch
 

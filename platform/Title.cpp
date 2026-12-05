@@ -61,7 +61,13 @@ void MenuClear::play_music(bool result){owner.music_control().prepare(0,result?"
 void MenuClear::timestamp(i32& result){result=owner.calendar.timestamp();}
 Replay* MenuClear::preview(const char* name){return owner.preview(name);}
 void MenuClear::delete_replay(Replay* replay){owner.delete_replay(replay);}
-void MenuClear::save_replay(const char* file,const char* player){if(!owner.state.replay)__builtin_trap();const auto& motion=owner.state.motion;const auto tail=motion.playing?std::vector<u8>{}:motion.trailer(10);if((motion.used()&&!motion.playing&&tail.empty())||owner.writer.save(*owner.state.replay,file,player,tail))__builtin_trap();}
+void MenuClear::save_replay(const char* file,const char* player){
+    if(!owner.state.replay)__builtin_trap();
+    const auto& motion=owner.state.motion;
+    const auto tail=motion.playing?std::vector<u8>{}:motion.trailer(10);
+    if((motion.used()&&!motion.playing&&tail.empty())||owner.writer.save(*owner.state.replay,file,player))__builtin_trap();
+    if(!tail.empty()&&owner.writer.write_sidecar(file,tail))__builtin_trap();
+}
 MenuLoop::MenuLoop(Title& o):owner(o){
     o.bind_animation(*this);game=&o.state.game;return_screen=&o.state.return_screen;inactive_frames=&o.state.inactive_frames;demo_index=&o.state.demo_index;pending_screen=&o.state.pending_screen;
     held=reinterpret_cast<u32*>(&o.input.player_profiles[0].input.raw);engine_flags=&o.state.engine_flags;files=o.engine.manager.files;loading_animation=&o.common.value->loading_animation;stages=o.data.stages;current_stage=&o.state.current_stage;demo_files=o.data.demo_files;replay_filename=o.state.replay_filename;
