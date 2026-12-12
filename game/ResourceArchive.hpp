@@ -1,6 +1,11 @@
 #pragma once
 #include "ResourceCodec.hpp"
 namespace th10 {
+// The Chinese release keeps simplified and traditional assets in one archive:
+// .msg/.anm are simplified, .mst/.ant carry the traditional text and images.
+// Hosts set `traditional` before opening the archive; lookups then fall back to
+// the traditional spelling when the requested name does not exist.
+namespace Language {inline bool traditional=false;}
 struct ArchiveLifecycleEnvironment;
 struct ArchiveEntry {char* name;u32 offset,size,reserved;};
 struct ArchiveCipher {u8 key,step;u16 reserved;i32 block,limit;};

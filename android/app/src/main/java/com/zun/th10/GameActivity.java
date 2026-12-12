@@ -44,9 +44,14 @@ public class GameActivity extends SDLActivity {
     /** Uncapped touch movement: the drag is handed to the player 1:1. */
     private static native void nativeSetCheatMove(boolean on);
 
+    /** In-game language from the launcher: 0 ja, 1 en, 2 simplified, 3 traditional. */
+    private static native void nativeSetLanguage(int language);
+
     private static final String PREFS = "port";
     private static final String KEY_LEFT_HANDED = "left_handed";
     private static final String KEY_CHEAT_MOVE = "cheat_move";
+    private static final String KEY_LANGUAGE = "language";
+    private static final String[] LANGUAGE_IDS = {"ja", "en", "chs", "cht"};
 
     private LinearLayout overlay;
 
@@ -85,9 +90,31 @@ public class GameActivity extends SDLActivity {
         return p.getBoolean(KEY_CHEAT_MOVE, false);
     }
 
+    private int languageIndex() {
+        String id = getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_LANGUAGE, "ja");
+        for (int i = 0; i < LANGUAGE_IDS.length; i++) {
+            if (LANGUAGE_IDS[i].equals(id)) return i;
+        }
+        return 0;
+    }
+
+    private int languageIndexFromPrefs() {
+        return languageIndex();
+    }
+
+    private static void pushLanguage(int language) {
+        try {
+            nativeSetLanguage(language);
+        } catch (Throwable ignored) {
+        }
+    }
+
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        // The game thread reads this while starting, so set it before the
+        // surface (and therefore SDL's main thread) comes up.
+        pushLanguage(languageIndexFromPrefs());
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         addOverlay();
         requestDisplayRefreshRate();
@@ -99,6 +126,7 @@ public class GameActivity extends SDLActivity {
         // The launcher can change these while the game task is alive.
         pushHandedness(isLeftHanded());
         pushCheatMove(isCheatMove());
+        pushLanguage(languageIndexFromPrefs());
         placeOverlay();
         requestDisplayRefreshRate();
     }

@@ -70,12 +70,29 @@ struct Session {
 std::unique_ptr<Session> session;
 std::string failure;
 
+// In-game language chosen in the launcher; 0 = Japanese, 1 = English,
+// 2 = simplified Chinese, 3 = traditional Chinese. Written from Java before
+// the game thread starts.
+int language_index=0;
+const char* language_archive(){
+    static const char* const names[]={"th10.dat","th10e.dat","th10c.dat","th10c.dat"};
+    return names[language_index>=0&&language_index<4?language_index:0];
+}
+bool language_chinese(){return language_index>=2;}
+
 Application* open_game(u32 seed){
     session=std::make_unique<Session>();auto& s=*session;sdl_files_root(0);u32 rng[]{seed,0};std::memcpy(&s.random,rng,8);std::memcpy(&s.visual,rng,8);
-    s.files=files_create();if(!s.files||!files_attach(s.files,"th10.dat")){failure="Unable to open th10.dat";return nullptr;}
-    const u32 parameters[]{640,480,22,1,0,0,1,0,1,1,80,0,0,0};s.input=input_create();s.state=game_state_create(s.input,0);
+    s.files=files_create();if(!s.files){failure="Unable to create the file system";return nullptr;}
+    th10::Language::traditional=language_index==3;
+    if(!files_attach(s.files,language_archive())){
+        // Missing translation data: fall back to the original 1.00a archive.
+        const std::string missing=language_archive();
+        language_index=0;th10::Language::traditional=false;
+        if(!files_attach(s.files,"th10.dat")){failure="Unable to open "+missing;return nullptr;}
+    }
+    const u32 parameters[]{640,480,22,1,0,0,1,0,1,1,80,0,0,0};s.input=input_create();s.state=game_state_create(s.input,language_chinese()?1:0);
     s.device=graphics_create(reinterpret_cast<const GraphicsPresentation*>(parameters),0x40);if(!s.device){failure="Unable to create the OpenGL ES renderer";return nullptr;}
-    s.animation=animation_engine_create(s.files,s.device,&s.random,&s.visual,&s.rate);s.fonts=fonts_create(s.device,&s.random,0);s.audio=audio_create(s.files);s.effects=effects_create(s.animation,&s.quitting,nullptr);
+    s.animation=animation_engine_create(s.files,s.device,&s.random,&s.visual,&s.rate);s.fonts=fonts_create(s.device,&s.random,language_chinese()?1:0);s.audio=audio_create(s.files);s.effects=effects_create(s.animation,&s.quitting,nullptr);
     s.app=application_create(s.files,s.input,s.state,s.animation,s.fonts,s.audio,s.effects);if(!s.app)failure="Unable to start the game";return s.app;
 }
 
@@ -117,6 +134,12 @@ extern "C" JNIEXPORT void JNICALL Java_com_zun_th10_GameActivity_nativeSetHanded
 // absolute displacement: no per-frame speed cap and no focus ratio.
 extern "C" JNIEXPORT void JNICALL Java_com_zun_th10_GameActivity_nativeSetCheatMove(JNIEnv*,jclass,jboolean on){
     cheat_move=on!=JNI_FALSE;
+}
+
+// Called from GameActivity before the game thread starts: in-game language
+// picked in the launcher (0 ja, 1 en, 2 simplified, 3 traditional).
+extern "C" JNIEXPORT void JNICALL Java_com_zun_th10_GameActivity_nativeSetLanguage(JNIEnv*,jclass,jint language){
+    language_index=language<0?0:(language>3?3:language);
 }
 
 namespace {

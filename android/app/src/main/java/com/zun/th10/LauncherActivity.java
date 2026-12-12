@@ -1,6 +1,7 @@
 package com.zun.th10;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.AssetFileDescriptor;
@@ -41,8 +42,14 @@ public class LauncherActivity extends Activity {
     private static final String PREFS = "port";
     private static final String KEY_LEFT_HANDED = "left_handed";
     private static final String KEY_CHEAT_MOVE = "cheat_move";
-    /** Assets that may be bundled; the -full build has all three. */
-    private static final String[] BUNDLED = {"th10.dat", "thbgm.dat", "msgothic.ttc"};
+    private static final String KEY_LANGUAGE = "language";
+    /** Languages offered in the in-game text card; index matches the native side. */
+    private static final String[] LANGUAGE_IDS = {"ja", "en", "chs", "cht"};
+    private static final String[] LANGUAGE_LABELS = {"日本語（原版）", "English（官方英文）",
+                                                    "简体中文（汉化版）", "繁體中文（漢化版）"};
+    private static final String[] LANGUAGE_FILES = {"th10.dat", "th10e.dat", "th10c.dat", "th10c.dat"};
+    /** Assets that may be bundled; the -full build ships data and, when present, the language dats. */
+    private static final String[] BUNDLED = {"th10.dat", "th10e.dat", "th10c.dat", "thbgm.dat", "msgothic.ttc"};
 
     private TextView status;
     private TextView detail;
@@ -50,6 +57,7 @@ public class LauncherActivity extends Activity {
     private Button play;
     private Button handed;
     private Button cheat;
+    private Button language;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -113,6 +121,10 @@ public class LauncherActivity extends Activity {
         });
         root.addView(cheat);
 
+        language = button(labelForLanguage());
+        language.setOnClickListener(v -> showLanguageDialog());
+        root.addView(language);
+
         Button again = button("重新检查");
         again.setOnClickListener(v -> refresh());
         root.addView(again);
@@ -121,6 +133,8 @@ public class LauncherActivity extends Activity {
         help.setText("把 th10.dat 与 thbgm.dat 用 MT 管理器（或其它能访问 Android/data 的文件管理器）放进：\n"
                 + "/sdcard/Android/data/com.zun.th10/files/th10/\n"
                 + "应用不申请存储权限，所以不会弹权限框；不想用文件管理器的话也可以用 adb push 推到同一路径。\n"
+                + "游戏内语言：日文用 th10.dat，官方英文用 th10e.dat，简中/繁中用汉化版 th10c.dat，\n"
+                + "把对应 dat 放进同一目录后在上面「游戏内语言」里选即可。\n"
                 + "存档（scoreth10.dat、th10.cfg、replay/）写在 /sdcard/Android/data/com.zun.th10/files/th10-save/。\n\n"
                 + "触屏：按住拖动移动并射击，第二根手指 = 低速。\n"
                 + "Bomb = 点画面一侧的黑边（右手模式在右侧，左手模式在左侧）。\n"
@@ -171,14 +185,61 @@ public class LauncherActivity extends Activity {
         return "作弊移动：" + (isCheatMove() ? "开启（自机不限速）" : "关闭（原版速度）");
     }
 
+    // ------------------------------------------------------------------ language
+
+    private String language() {
+        return prefs().getString(KEY_LANGUAGE, "ja");
+    }
+
+    private int languageIndex() {
+        String id = language();
+        for (int i = 0; i < LANGUAGE_IDS.length; i++) {
+            if (LANGUAGE_IDS[i].equals(id)) return i;
+        }
+        return 0;
+    }
+
+    private void setLanguage(String id) {
+        prefs().edit().putString(KEY_LANGUAGE, id).apply();
+    }
+
+    private String labelForLanguage() {
+        return "游戏内语言：" + LANGUAGE_LABELS[languageIndex()];
+    }
+
+    /** Dialog with the language list; the selection persists for the next launch. */
+    private void showLanguageDialog() {
+        new AlertDialog.Builder(this)
+                .setTitle("游戏内语言")
+                .setSingleChoiceItems(LANGUAGE_LABELS, languageIndex(), (dialog, which) -> {
+                    setLanguage(LANGUAGE_IDS[which]);
+                    language.setText(labelForLanguage());
+                    refresh();
+                    dialog.dismiss();
+                })
+                .setNegativeButton("取消", null)
+                .show();
+    }
+
 
     // ------------------------------------------------------------------ launch
 
     private void onPlay() {
         List<String> todo = missingBundled();
         if (todo.isEmpty()) {
-            if (dataDir() == null) {
+            File dir = dataDir();
+            if (dir == null) {
                 refresh();
+                return;
+            }
+            String name = LANGUAGE_FILES[languageIndex()];
+            if (!new File(dir, name).isFile()) {
+                status.setText("缺少 " + name);
+                status.setTextColor(0xFFFF9E64);
+                detail.setText("当前语言（" + LANGUAGE_LABELS[languageIndex()] + "）需要把 "
+                        + name + " 放进：\n" + dir.getAbsolutePath()
+                        + "\n\n可以在上面「游戏内语言」换回日本語，或用 MT 管理器放进对应的 dat。");
+                progress.setText("");
                 return;
             }
             startGame();
@@ -306,7 +367,9 @@ public class LauncherActivity extends Activity {
 
     private File dataDir() {
         for (File dir : candidateDirs()) {
-            if (new File(dir, "th10.dat").isFile()) return dir;
+            for (String name : LANGUAGE_FILES) {
+                if (new File(dir, name).isFile()) return dir;
+            }
         }
         return null;
     }
@@ -331,7 +394,7 @@ public class LauncherActivity extends Activity {
         File dir = dataDir();
         StringBuilder sb = new StringBuilder();
         if (dir == null) {
-            status.setText("找不到 th10.dat");
+            status.setText("找不到游戏数据（th10.dat / th10e.dat / th10c.dat）");
             status.setTextColor(0xFFFF9E64);
             sb.append("已查找：\n");
             for (File d : candidateDirs()) sb.append("  ").append(d.getAbsolutePath()).append('\n');
@@ -347,6 +410,10 @@ public class LauncherActivity extends Activity {
         sb.append("thbgm.dat：").append(bgm.isFile() ? "有（可播放 BGM）" : "缺失（游戏可运行但无声）").append('\n');
         File font = new File(dir, "msgothic.ttc");
         sb.append("msgothic.ttc：").append(font.isFile() ? "有" : "无（使用系统 CJK 字体）").append('\n');
+        String languageFile = LANGUAGE_FILES[languageIndex()];
+        File languageDat = new File(dir, languageFile);
+        sb.append("当前语言：").append(LANGUAGE_LABELS[languageIndex()]).append("（").append(languageFile).append("）")
+          .append(languageDat.isFile() ? "" : "  ← 缺失").append('\n');
         sb.append("存档目录：").append(saveDir().getAbsolutePath());
         detail.setText(sb.toString());
         if (missingBundled().isEmpty()) progress.setText("");
