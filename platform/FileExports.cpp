@@ -32,6 +32,7 @@ FILE_EXPORT("files_free") void files_free(void* bytes){std::free(bytes);}
 FILE_EXPORT("files_create") browser::FileSystem* files_create(){auto* bytes=std::malloc(sizeof(browser::FileSystem));return bytes?new(bytes)browser::FileSystem(host):nullptr;}
 FILE_EXPORT("files_destroy") void files_destroy(browser::FileSystem* files){if(files){files->~FileSystem();std::free(files);}}
 FILE_EXPORT("files_attach") u32 files_attach(browser::FileSystem* files,const char* name){return files->attach_archive(name);}
+FILE_EXPORT("files_attach_language") u32 files_attach_language(browser::FileSystem* files,const char* name){return files->attach_language(name);}
 FILE_EXPORT("files_count") u32 files_count(browser::FileSystem* files){return files->resources.count;}
 FILE_EXPORT("files_name") const char* files_name(browser::FileSystem* files,u32 index){return index<static_cast<u32>(files->resources.count)?files->resources.entries[index].name:nullptr;}
 FILE_EXPORT("files_size") u32 files_size(browser::FileSystem* files,u32 index){return index<static_cast<u32>(files->resources.count)?files->resources.entries[index].size:0;}

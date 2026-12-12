@@ -47,9 +47,9 @@ public class LauncherActivity extends Activity {
     private static final String[] LANGUAGE_IDS = {"ja", "en", "chs", "cht"};
     private static final String[] LANGUAGE_LABELS = {"日本語（原版）", "English（官方英文）",
                                                     "简体中文（汉化版）", "繁體中文（汉化版 · 部分簡體）"};
-    private static final String[] LANGUAGE_FILES = {"th10.dat", "th10e.dat", "th10c.dat", "th10c.dat"};
+    private static final String[] LANGUAGE_FILES = {"th10.dat", "th10_en.dat", "th10_zh.dat", "th10_zh.dat"};
     /** Assets that may be bundled; the -full build ships data and, when present, the language dats. */
-    private static final String[] BUNDLED = {"th10.dat", "th10e.dat", "th10c.dat", "thbgm.dat", "msgothic.ttc"};
+    private static final String[] BUNDLED = {"th10.dat", "th10_en.dat", "th10_zh.dat", "thbgm.dat", "msgothic.ttc"};
 
     private TextView status;
     private TextView detail;
@@ -133,8 +133,9 @@ public class LauncherActivity extends Activity {
         help.setText("把 th10.dat 与 thbgm.dat 用 MT 管理器（或其它能访问 Android/data 的文件管理器）放进：\n"
                 + "/sdcard/Android/data/com.zun.th10/files/th10/\n"
                 + "应用不申请存储权限，所以不会弹权限框；不想用文件管理器的话也可以用 adb push 推到同一路径。\n"
-                + "游戏内语言：日文用 th10.dat，官方英文用 th10e.dat，简中/繁中用汉化版 th10c.dat，\n"
-                + "把对应 dat 放进同一目录后在上面「游戏内语言」里选即可。\n"
+                + "游戏内语言：th10.dat 是日文基底（必需）；英文差异包 th10_en.dat、简繁差异包 th10_zh.dat\n"
+                + "（由官方英文版与汉化版的完整 dat 与日文版逐文件比对合并而来，只含不同的文件）放进同一目录后，\n"
+                + "在上面「游戏内语言」里选即可。\n"
                 + "存档（scoreth10.dat、th10.cfg、replay/）写在 /sdcard/Android/data/com.zun.th10/files/th10-save/。\n\n"
                 + "触屏：按住拖动移动并射击，第二根手指 = 低速。\n"
                 + "Bomb = 点画面一侧的黑边（右手模式在右侧，左手模式在左侧）。\n"
@@ -394,7 +395,7 @@ public class LauncherActivity extends Activity {
         File dir = dataDir();
         StringBuilder sb = new StringBuilder();
         if (dir == null) {
-            status.setText("找不到游戏数据（th10.dat / th10e.dat / th10c.dat）");
+            status.setText("找不到游戏数据（th10.dat）");
             status.setTextColor(0xFFFF9E64);
             sb.append("已查找：\n");
             for (File d : candidateDirs()) sb.append("  ").append(d.getAbsolutePath()).append('\n');
@@ -412,8 +413,9 @@ public class LauncherActivity extends Activity {
         sb.append("msgothic.ttc：").append(font.isFile() ? "有" : "无（使用系统 CJK 字体）").append('\n');
         String languageFile = LANGUAGE_FILES[languageIndex()];
         File languageDat = new File(dir, languageFile);
-        sb.append("当前语言：").append(LANGUAGE_LABELS[languageIndex()]).append("（").append(languageFile).append("）")
-          .append(languageDat.isFile() ? "" : "  ← 缺失").append('\n');
+        sb.append("当前语言：").append(LANGUAGE_LABELS[languageIndex()])
+          .append(languageIndex() == 0 ? "（仅 th10.dat）" : "（th10.dat + " + languageFile + "）")
+          .append(languageIndex() == 0 || languageDat.isFile() ? "" : "  ← 语言包缺失").append('\n');
         sb.append("存档目录：").append(saveDir().getAbsolutePath());
         detail.setText(sb.toString());
         if (missingBundled().isEmpty()) progress.setText("");

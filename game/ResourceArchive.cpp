@@ -22,18 +22,35 @@ static bool traditional_name(const char* name,char* output,std::size_t capacity)
     }
     return false;
 }
-ArchiveEntry* ResourceArchive::find(const char* name) const noexcept {
-    if(!entries)return nullptr;
-    for(i32 i=0;i<count;++i)if(name_equal(entries[i].name,name))return entries+i;
-    if(Language::traditional){
-        char mapped[64];
-        if(traditional_name(name,mapped,sizeof(mapped)))for(i32 i=0;i<count;++i)if(name_equal(entries[i].name,mapped))return entries+i;
-    }
+namespace {
+ArchiveEntry* search_entries(ArchiveEntry* entries,i32 count,const char* name) noexcept {
+    for(i32 i=0;i<count;++i)if(ResourceArchive::name_equal(entries[i].name,name))return entries+i;
     return nullptr;
 }
-u32 ResourceArchive::size(const char* name) const noexcept {const auto* entry=find(name);return entry?entry->size:0;}
+// When a language pack is loaded the archive chain is [base, language pack];
+// the pack holds only the entries that differ. Traditional Chinese additionally
+// prefers the .mst/.ant spelling over the simplified name in the same chain.
+ArchiveEntry* lookup(ArchiveEntry* entries,i32 count,const char* name) noexcept {
+    if(!entries)return nullptr;
+    if(Language::traditional){
+        char mapped[64];
+        if(traditional_name(name,mapped,sizeof(mapped)))if(auto* hit=search_entries(entries,count,mapped))return hit;
+    }
+    return search_entries(entries,count,name);
+}
+}
+ArchiveEntry* ResourceArchive::find(const char* name) const noexcept {
+    if(auto* hit=lookup(entries,count,name))return hit;
+    return fallback?fallback->find(name):nullptr;
+}
+u32 ResourceArchive::size(const char* name) const noexcept {
+    if(const auto* entry=lookup(entries,count,name))return entry->size;
+    return fallback?fallback->size(name):0;
+}
 u8* ResourceArchive::read(const char* name,u8* output,ArchiveEnvironment& env){
-    if(!stream)return nullptr;auto* entry=find(name);if(!entry)return nullptr;
+    if(!stream)return nullptr;
+    auto* entry=lookup(entries,count,name);
+    if(!entry)return fallback?fallback->read(name,output,env):nullptr;
     const u32 length=entry[1].offset-entry->offset,capacity=entry->size;
     u8* bytes=length==capacity&&output?output:env.allocate_bytes(length);if(!bytes)return nullptr;
     if(!env.seek(stream,entry->offset)||!env.read(stream,bytes,length)){env.release_bytes(bytes);return nullptr;}

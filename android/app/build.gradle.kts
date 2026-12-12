@@ -60,10 +60,9 @@ fun bundledAssetFiles(): List<File> {
     if ((prop("th10.bundleGameData") ?: "false").toBoolean()) {
         add("th10.dat")
         add("thbgm.dat")
-        // Optional language archives; bundled only when the player put them in
-        // the data folder (official English, and the simplified/traditional
-        // Chinese release used by the in-game language switch).
-        for (name in listOf("th10e.dat", "th10c.dat")) {
+        // Optional language packs: the remaining entries of the official English
+        // and Chinese releases (the base th10.dat is always Japanese).
+        for (name in listOf("th10_en.dat", "th10_zh.dat")) {
             val f = File(dir, name)
             if (f.isFile) out.add(f)
         }

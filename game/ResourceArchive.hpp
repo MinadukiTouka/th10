@@ -19,11 +19,14 @@ struct ArchiveEnvironment : CodecMemory {
 };
 struct ResourceArchive {
     ArchiveEntry* entries;i32 count;char* filename;void* stream;
+    // Language packs hold only the entries that differ from the Japanese base;
+    // lookups try this archive first and fall through to `fallback`.
+    ResourceArchive* fallback;
     static bool name_equal(const char* first,const char* second) noexcept;
     ArchiveEntry* find(const char* name) const noexcept;
     u32 size(const char* name) const noexcept;
     u8* read(const char* name,u8* output,ArchiveEnvironment& environment);
-    void initialize() noexcept {entries=nullptr;count=0;filename=nullptr;stream=nullptr;}
+    void initialize() noexcept {entries=nullptr;count=0;filename=nullptr;stream=nullptr;fallback=nullptr;}
     void release(ArchiveLifecycleEnvironment& environment);
     bool open(const char* name,bool memory,ArchiveLifecycleEnvironment& environment);
     bool load_index(const char* name,ArchiveLifecycleEnvironment& environment);
@@ -32,7 +35,7 @@ struct ResourceArchive {
     static void release_entry(ArchiveEntry& entry,CodecMemory& memory);
     static void release_entries(ArchiveEntry* entries,ArchiveLifecycleEnvironment& environment);
 };
-TH_LAYOUT_ASSERT(sizeof(ResourceArchive)==16);
+TH_LAYOUT_ASSERT(sizeof(ResourceArchive)>=16);
 struct ArchiveLifecycleEnvironment : ArchiveEnvironment {
     const char* const* open_mode;
     virtual void* allocate_object(u32 bytes)=0;

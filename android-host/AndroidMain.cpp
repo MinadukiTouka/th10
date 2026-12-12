@@ -47,7 +47,7 @@ using namespace th10;
 using namespace th10::browser;
 
 extern "C" {
-FileSystem* files_create();void files_destroy(FileSystem*);u32 files_attach(FileSystem*,const char*);
+FileSystem* files_create();void files_destroy(FileSystem*);u32 files_attach(FileSystem*,const char*);u32 files_attach_language(FileSystem*,const char*);
 Input* input_create();void input_destroy(Input*);GameState* game_state_create(Input*,u32);void game_state_destroy(GameState*);
 GraphicsDevice* graphics_create(const GraphicsPresentation*,u32);void graphics_destroy(GraphicsDevice*);
 AnimationEngine* animation_engine_create(FileSystem*,GraphicsDevice*,Rng*,Rng*,float*);void animation_engine_destroy(AnimationEngine*);
@@ -72,11 +72,12 @@ std::string failure;
 
 // In-game language chosen in the launcher; 0 = Japanese, 1 = English,
 // 2 = simplified Chinese, 3 = traditional Chinese. Written from Java before
-// the game thread starts.
+// the game thread starts. The base th10.dat is always Japanese; the other
+// languages are overlays with only the entries that differ from it.
 int language_index=0;
-const char* language_archive(){
-    static const char* const names[]={"th10.dat","th10e.dat","th10c.dat","th10c.dat"};
-    return names[language_index>=0&&language_index<4?language_index:0];
+const char* language_pack(){
+    static const char* const packs[]={nullptr,"th10_en.dat","th10_zh.dat","th10_zh.dat"};
+    return packs[language_index>=0&&language_index<4?language_index:0];
 }
 bool language_chinese(){return language_index>=2;}
 
@@ -84,11 +85,11 @@ Application* open_game(u32 seed){
     session=std::make_unique<Session>();auto& s=*session;sdl_files_root(0);u32 rng[]{seed,0};std::memcpy(&s.random,rng,8);std::memcpy(&s.visual,rng,8);
     s.files=files_create();if(!s.files){failure="Unable to create the file system";return nullptr;}
     th10::Language::traditional=language_index==3;
-    if(!files_attach(s.files,language_archive())){
-        // Missing translation data: fall back to the original 1.00a archive.
-        const std::string missing=language_archive();
+    if(!files_attach(s.files,"th10.dat")){failure="Unable to open th10.dat";return nullptr;}
+    const char* pack=language_pack();
+    if(pack&&!files_attach_language(s.files,pack)){
+        // Missing language patch: fall back to the Japanese base.
         language_index=0;th10::Language::traditional=false;
-        if(!files_attach(s.files,"th10.dat")){failure="Unable to open "+missing;return nullptr;}
     }
     const u32 parameters[]{640,480,22,1,0,0,1,0,1,1,80,0,0,0};s.input=input_create();s.state=game_state_create(s.input,language_chinese()?1:0);
     s.device=graphics_create(reinterpret_cast<const GraphicsPresentation*>(parameters),0x40);if(!s.device){failure="Unable to create the OpenGL ES renderer";return nullptr;}

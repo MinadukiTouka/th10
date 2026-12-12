@@ -24,9 +24,10 @@ bool ArchiveEnvironment::seek(void* object,u32 offset){return host.seek(static_c
 u32 ArchiveEnvironment::read(void* object,u8* output,u32 length){return host.read(static_cast<Stream*>(object)->handle,output,length);}
 void ArchiveEnvironment::decrypt(u8* bytes,u32 length,const ArchiveCipher& cipher){transform_resource(bytes,length,cipher.key,cipher.step,cipher.block,cipher.limit,false,*this);}
 u8* ArchiveEnvironment::decompress(u8* bytes,u32 length,u8* output,u32 capacity){const bool allocated=!output;if(allocated)output=allocate_bytes(capacity);if(output&&decode_lzss(bytes,length,output,capacity,dictionary)<0){if(allocated)release_bytes(output);return nullptr;}return output;}
-FileSystem::FileSystem(FileHost& h):host(h),archives(h){archive=&resources;lock_depth=&depth;current_handle=&handle;}
-FileSystem::~FileSystem(){if(handle!=0xffffffff)host.close(handle);resources.release(archives);}
-bool FileSystem::attach_archive(const char* name){decoded.clear();cache_bytes=0;return resources.open(name,false,archives);}
+FileSystem::FileSystem(FileHost& h):host(h),archives(h){archive=&resources;lock_depth=&depth;current_handle=&handle;language.initialize();}
+FileSystem::~FileSystem(){if(handle!=0xffffffff)host.close(handle);language.release(archives);resources.release(archives);}
+bool FileSystem::attach_archive(const char* name){decoded.clear();cache_bytes=0;resources.fallback=nullptr;language.release(archives);return resources.open(name,false,archives);}
+bool FileSystem::attach_language(const char* name){decoded.clear();cache_bytes=0;if(!language.open(name,false,archives)){resources.fallback=nullptr;return false;}resources.fallback=&language;return true;}
 u8* FileSystem::allocate_bytes(u32 bytes){return archives.allocate_bytes(bytes);}
 void FileSystem::release_bytes(void* bytes){archives.release_bytes(bytes);}
 u32 FileSystem::open(const char* name,bool write){return host.open(name,write);}

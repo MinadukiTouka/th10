@@ -33,7 +33,7 @@ struct ArchiveEnvironment final : ArchiveLifecycleEnvironment {
 // reads from already available browser buffers, so a file operation cannot
 // suspend while holding the game resource lock.
 struct FileSystem final : ResourceFileEnvironment {
-    FileHost& host;ArchiveEnvironment archives;ResourceArchive resources{};
+    FileHost& host;ArchiveEnvironment archives;ResourceArchive resources{};ResourceArchive language{};
     u8 depth=0;u32 handle=0xffffffff;
     // Immutable archive bytes are cached separately from caller-owned buffers.
     // Scripts still receive their own writable copy, in the original order.
@@ -45,6 +45,8 @@ struct FileSystem final : ResourceFileEnvironment {
     explicit FileSystem(FileHost& host);
     ~FileSystem();
     bool attach_archive(const char* name);
+    // Overlay archive with only the entries that differ from the base dat.
+    bool attach_language(const char* name);
     u8* allocate_bytes(u32 bytes) override;
     void release_bytes(void* bytes) override;
     void enter() override {}
