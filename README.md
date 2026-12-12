@@ -53,11 +53,12 @@ adb push th10.dat thbgm.dat /sdcard/Android/data/com.zun.th10/files/th10/
   第二根手指低速，菜单滑动 / 点按 / 双指返回
 - **Bomb**：点优势手一侧的黑边（右手右侧 / 左手左侧）
 - **惯用手切换**：右手（Esc 左上 / Bomb 右侧）或左手（Esc 右上 / Bomb 左侧），启动器里切换
+- **启动器多语言**：启动界面最上方是 🌐「界面语言」，可选 跟随系统 / 中文 / 日本語 / English / Русский /
+  Español / Português（语言名都以本语言书写，看不懂中文也能找到）
 - **游戏内语言**：启动器里可选 日本語 / English / 简体中文 / 繁體中文。日文 `th10.dat` 是基底，
   英文与中文为差异包 `th10_en.dat` / `th10_zh.dat`（只含与基底不同的文件，简中繁中共用；
   繁中覆盖对话与部分图片，其余仍为简体）
 - **Esc**：细「≡」与圆形「Esc」两个按钮都等同键盘 Esc，Back 键同 Esc；没有退出按钮，回桌面用 Home
-- **中文启动器**：数据检查、权限说明、惯用手设置均为简体中文
 - **字体内置**：公开包自带 `msgothic.ttc`，不依赖系统字体
 - **60 fps 固定节奏**：在 90 Hz / 120 Hz 屏幕上请求并锁定 60 Hz
 
@@ -111,6 +112,7 @@ adb push th10.dat thbgm.dat /sdcard/Android/data/com.zun.th10/files/th10/
 | **`1.1.0`** | 整帧一次顶点上传（draw 命令队列）、作弊移动开关、回放改 .rpyv 旁挂 |
 | `1.0.6b` | 顶点环形缓冲（实验，已回退） |
 | **`1.2.x`** | 启动器「游戏内语言」：日本語 / English / 简体中文 / 繁體中文；英文与中文采用「日文基底 + 差异包」（`th10_en.dat` / `th10_zh.dat`） |
+| **`1.3.x`** | 启动界面多语言（跟随系统 / 中 / 日 / 英 / 俄 / 西 / 葡），🌐 语言切换置于最上方 |
 
 ---
 
@@ -157,7 +159,9 @@ adb push th10.dat thbgm.dat /sdcard/Android/data/com.zun.th10/files/th10/
   Traditional covers dialogue and some images, the rest stays simplified
 - **Esc**: the thin `≡` button and the round `Esc` button both send Escape; Back key does the same.
   There is no quit button — leave with Home
-- **Chinese launcher**: data check, permission notes and the handedness switch are in Simplified Chinese
+- **Multilingual launcher**: the first card is a 🌐 "Launcher language" switch offering Follow system /
+  中文 / 日本語 / English / Русский / Español / Português (each name in its own script, so nobody has to
+  read Chinese to find it)
 - **Bundled font**: the public build ships `msgothic.ttc`, no system font required
 - **Fixed 60 fps**: a 60 Hz mode is requested on 90 Hz / 120 Hz panels
 
@@ -215,6 +219,8 @@ Runtime diagnostics live in `Android/data/com.zun.th10/files/th10-save/th10-andr
 | `1.0.6a` | Packed matrix / vector uploads (experimental) |
 | **`1.1.0`** | One vertex upload per frame (draw command queue), cheat-move option, .rpyv replay sidecar |
 | `1.0.6b` | Vertex ring buffer (experimental, reverted) |
+| **`1.2.x`** | In-game language switch; English and Chinese ship as diff packs over the Japanese base (`th10_en.dat` / `th10_zh.dat`) |
+| **`1.3.x`** | Multilingual launcher (Follow system / 中文 / 日本語 / English / Русский / Español / Português), 🌐 switch at the top |
 
 ---
 
@@ -260,7 +266,8 @@ adb push th10.dat thbgm.dat /sdcard/Android/data/com.zun.th10/files/th10/
   繁体字は会話と一部画像のみで他は簡体字のまま）
 - **Esc**: 「≡」ボタンと円形の「Esc」ボタンはどちらも Esc と同じ。戻るキーも Esc。
   終了ボタンはありません（ホームで抜けます）
-- **中国語ランチャー**: データ確認・権限の説明・利き手設定は簡体字中国語
+- **ランチャーの多言語化**: 起動画面の一番上に 🌐「ランチャー言語」があり、システムに従う / 中文 / 日本語 /
+  English / Русский / Español / Português から選べます（各言語名はその言語で表記）
 - **フォント同梱**: 公開版には `msgothic.ttc` が入っており、システムフォント不要
 - **60 fps 固定**: 90 Hz / 120 Hz の画面では 60 Hz モードを要求します
 
@@ -316,6 +323,8 @@ draw call が ~30 から ~110 に増えると 60 fps が 12–15 fps まで落�
 | `1.0.6a` | 行列・ベクトルのパッキング（実験） |
 | **`1.1.0`** | 1 フレーム 1 回の頂点アップロード（描画コマンドキュー）、チート移動、.rpyv サイドカー |
 | `1.0.6b` | 頂点リングバッファ（実験、撤回） |
+| **`1.2.x`** | ゲーム内言語の切り替え。英語・中国語は日本語基底への差分パック（`th10_en.dat` / `th10_zh.dat`） |
+| **`1.3.x`** | ランチャーの多言語化（システムに従う / 中文 / 日本語 / English / Русский / Español / Português）、🌐 を最上部に配置 |
 
 ---
 

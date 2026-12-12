@@ -15,53 +15,55 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
-
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /**
- * Data check + start screen, plus the two port settings that have to exist
- * before the game starts: handedness (which side the bomb bar and the overlay
- * live on) and unpacking the assets that are bundled in the APK.
+ * Launcher: data check, unpacking the bundled files, touch options and the two
+ * language switches (launcher UI language and in-game language).
  *
- * Mountain of Faith needs th10.dat (the game archive, 27 MB) and thbgm.dat
- * (403 MB) from a legally owned 1.00a copy. The public APK ships neither; the
- * "-full" build bundles both plus msgothic.ttc and unpacks them here on first
- * launch. The same search order is repeated in the native host
- * (th10-port/android-host/AndroidMain.cpp); keep the two lists in step:
- *
- *   1. /storage/emulated/0/Download/th10        (needs "All files access")
- *   2. /sdcard/Android/data/com.zun.th10/files/th10   (adb push, no permission)
- *   3. /data/data/com.zun.th10/files/th10       (private)
+ * The launcher UI language is offered first and drawn as the very first card:
+ * a player who cannot read Chinese must still be able to find the language
+ * switch, so it starts with a globe and lists every language in its own script.
  */
 public class LauncherActivity extends Activity {
     private static final String PREFS = "port";
     private static final String KEY_LEFT_HANDED = "left_handed";
     private static final String KEY_CHEAT_MOVE = "cheat_move";
     private static final String KEY_LANGUAGE = "language";
-    /** Languages offered in the in-game text card; index matches the native side. */
+    private static final String KEY_UI_LANGUAGE = "ui_language";
+
+    /** In-game languages; index matches the native host. */
     private static final String[] LANGUAGE_IDS = {"ja", "en", "chs", "cht"};
-    private static final String[] LANGUAGE_LABELS = {"日本語（原版）", "English（官方英文）",
-                                                    "简体中文（汉化版）", "繁體中文（汉化版 · 部分簡體）"};
     private static final String[] LANGUAGE_FILES = {"th10.dat", "th10_en.dat", "th10_zh.dat", "th10_zh.dat"};
-    /** Assets that may be bundled; the -full build ships data and, when present, the language dats. */
+
+    /** Launcher UI languages, in the order shown in the dialog ("auto" first). */
+    private static final String[] UI_LANG_IDS = {"auto", "zh", "ja", "en", "ru", "es", "pt"};
+    /** Each language in its own script, so anyone can find theirs. */
+    private static final String[] UI_LANG_NAMES = {"中文", "日本語", "English", "Русский", "Español", "Português"};
+
+    /** Assets that may be bundled; the -full build ships data plus language packs. */
     private static final String[] BUNDLED = {"th10.dat", "th10_en.dat", "th10_zh.dat", "thbgm.dat", "msgothic.ttc"};
 
+    private UiText t;
     private TextView status;
     private TextView detail;
     private TextView progress;
     private Button play;
     private Button handed;
     private Button cheat;
-    private Button language;
+    private Button inGameLanguage;
+    private Button uiLanguage;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        t = UiText.forCode(resolveUiLanguage(uiLanguagePref()));
 
         ScrollView scroll = new ScrollView(this);
         LinearLayout root = new LinearLayout(this);
@@ -78,15 +80,21 @@ public class LauncherActivity extends Activity {
         root.addView(title);
 
         TextView subtitle = new TextView(this);
-        subtitle.setText("Android 移植 · 原版 1.00a 数据");
+        subtitle.setText(t.appSubtitle);
         subtitle.setTextSize(13f);
         subtitle.setTextColor(0xFF9A9AA5);
-        subtitle.setPadding(0, dp(4), 0, dp(18));
+        subtitle.setPadding(0, dp(4), 0, dp(14));
         root.addView(subtitle);
+
+        // Language switch first: the one control that must be findable without
+        // reading the rest of the screen.
+        uiLanguage = button(labelForUiLanguage());
+        uiLanguage.setOnClickListener(v -> showUiLanguageDialog());
+        root.addView(uiLanguage);
 
         status = new TextView(this);
         status.setTextSize(16f);
-        status.setPadding(0, 0, 0, dp(6));
+        status.setPadding(0, dp(14), 0, dp(6));
         root.addView(status);
 
         detail = new TextView(this);
@@ -105,7 +113,7 @@ public class LauncherActivity extends Activity {
         play.setOnClickListener(v -> onPlay());
         root.addView(play);
 
-        handed = button(labelForHandedness());
+        handed = button("");
         handed.setOnClickListener(v -> {
             setLeftHanded(!isLeftHanded());
             handed.setText(labelForHandedness());
@@ -113,7 +121,7 @@ public class LauncherActivity extends Activity {
         });
         root.addView(handed);
 
-        cheat = button(labelForCheatMove());
+        cheat = button("");
         cheat.setOnClickListener(v -> {
             setCheatMove(!isCheatMove());
             cheat.setText(labelForCheatMove());
@@ -121,25 +129,16 @@ public class LauncherActivity extends Activity {
         });
         root.addView(cheat);
 
-        language = button(labelForLanguage());
-        language.setOnClickListener(v -> showLanguageDialog());
-        root.addView(language);
+        inGameLanguage = button("");
+        inGameLanguage.setOnClickListener(v -> showInGameLanguageDialog());
+        root.addView(inGameLanguage);
 
-        Button again = button("重新检查");
+        Button again = button(t.recheck);
         again.setOnClickListener(v -> refresh());
         root.addView(again);
 
         TextView help = new TextView(this);
-        help.setText("把 th10.dat 与 thbgm.dat 用 MT 管理器（或其它能访问 Android/data 的文件管理器）放进：\n"
-                + "/sdcard/Android/data/com.zun.th10/files/th10/\n"
-                + "应用不申请存储权限，所以不会弹权限框；不想用文件管理器的话也可以用 adb push 推到同一路径。\n"
-                + "游戏内语言：th10.dat 是日文基底（必需）；英文差异包 th10_en.dat、简繁差异包 th10_zh.dat\n"
-                + "（由官方英文版与汉化版的完整 dat 与日文版逐文件比对合并而来，只含不同的文件）放进同一目录后，\n"
-                + "在上面「游戏内语言」里选即可。\n"
-                + "存档（scoreth10.dat、th10.cfg、replay/）写在 /sdcard/Android/data/com.zun.th10/files/th10-save/。\n\n"
-                + "触屏：按住拖动移动并射击，第二根手指 = 低速。\n"
-                + "Bomb = 点画面一侧的黑边（右手模式在右侧，左手模式在左侧）。\n"
-                + "左上角「≡」和圆形「Esc」都是 Esc；Back 键同 Esc。没有退出按钮，回桌面用 Home。");
+        help.setText(t.help);
         help.setTextSize(12f);
         help.setTextColor(0xFF7C7C88);
         help.setPadding(0, dp(20), 0, 0);
@@ -155,38 +154,64 @@ public class LauncherActivity extends Activity {
         refresh();
     }
 
-    // ---------------------------------------------------------------- settings
+    // ---------------------------------------------------------- launcher language
 
-    private SharedPreferences prefs() {
-        return getSharedPreferences(PREFS, MODE_PRIVATE);
+    private String uiLanguagePref() {
+        return prefs().getString(KEY_UI_LANGUAGE, "auto");
     }
 
-    private boolean isLeftHanded() {
-        return prefs().getBoolean(KEY_LEFT_HANDED, false);
+    private static String resolveUiLanguage(String pref) {
+        if (!"auto".equals(pref)) return pref;
+        String lang = Locale.getDefault().getLanguage();
+        switch (lang) {
+            case "zh":
+            case "ja":
+            case "ru":
+            case "es":
+            case "pt":
+            case "en":
+                return lang;
+            default:
+                return "en";
+        }
     }
 
-    private void setLeftHanded(boolean left) {
-        prefs().edit().putBoolean(KEY_LEFT_HANDED, left).apply();
+    private static String nativeUiName(String code) {
+        for (int i = 0; i < UI_LANG_IDS.length; i++) {
+            if (UI_LANG_IDS[i].equals(code)) return UI_LANG_NAMES[i];
+        }
+        return "English";
     }
 
-    private String labelForHandedness() {
-        return "触屏惯用手：" + (isLeftHanded() ? "左手（Esc 右上 / Bomb 左侧黑边）"
-                                               : "右手（Esc 左上 / Bomb 右侧黑边）");
+    private String labelForUiLanguage() {
+        String resolved = resolveUiLanguage(uiLanguagePref());
+        String suffix = "auto".equals(uiLanguagePref())
+                ? t.uiLanguageAuto + " · " + nativeUiName(resolved)
+                : nativeUiName(resolved);
+        return "🌐 " + t.languageCard + ": " + suffix;
     }
 
-    private boolean isCheatMove() {
-        return prefs().getBoolean(KEY_CHEAT_MOVE, false);
+    private void showUiLanguageDialog() {
+        final String pref = uiLanguagePref();
+        int checked = 0;
+        for (int i = 0; i < UI_LANG_IDS.length; i++) {
+            if (UI_LANG_IDS[i].equals(pref)) checked = i;
+        }
+        String[] entries = new String[UI_LANG_IDS.length + 1];
+        entries[0] = t.uiLanguageAuto;
+        for (int i = 0; i < UI_LANG_NAMES.length; i++) entries[i + 1] = UI_LANG_NAMES[i];
+        new AlertDialog.Builder(this)
+                .setTitle(t.uiLanguageTitle)
+                .setSingleChoiceItems(entries, checked, (dialog, which) -> {
+                    prefs().edit().putString(KEY_UI_LANGUAGE, UI_LANG_IDS[which]).apply();
+                    dialog.dismiss();
+                    recreate();
+                })
+                .setNegativeButton(t.cancel, null)
+                .show();
     }
 
-    private void setCheatMove(boolean on) {
-        prefs().edit().putBoolean(KEY_CHEAT_MOVE, on).apply();
-    }
-
-    private String labelForCheatMove() {
-        return "作弊移动：" + (isCheatMove() ? "开启（自机不限速）" : "关闭（原版速度）");
-    }
-
-    // ------------------------------------------------------------------ language
+    // ---------------------------------------------------------- in-game language
 
     private String language() {
         return prefs().getString(KEY_LANGUAGE, "ja");
@@ -204,49 +229,77 @@ public class LauncherActivity extends Activity {
         prefs().edit().putString(KEY_LANGUAGE, id).apply();
     }
 
-    private String labelForLanguage() {
-        return "游戏内语言：" + LANGUAGE_LABELS[languageIndex()];
+    private String labelForInGameLanguage() {
+        return t.inGameCard + ": " + t.inGameOptions[languageIndex()];
     }
 
-    /** Dialog with the language list; the selection persists for the next launch. */
-    private void showLanguageDialog() {
+    private void showInGameLanguageDialog() {
         new AlertDialog.Builder(this)
-                .setTitle("游戏内语言")
-                .setSingleChoiceItems(LANGUAGE_LABELS, languageIndex(), (dialog, which) -> {
+                .setTitle(t.inGameTitle)
+                .setSingleChoiceItems(t.inGameOptions, languageIndex(), (dialog, which) -> {
                     setLanguage(LANGUAGE_IDS[which]);
-                    language.setText(labelForLanguage());
+                    inGameLanguage.setText(labelForInGameLanguage());
                     refresh();
                     dialog.dismiss();
                 })
-                .setNegativeButton("取消", null)
+                .setNegativeButton(t.cancel, null)
                 .show();
     }
 
+    // ------------------------------------------------------------------ settings
+
+    private SharedPreferences prefs() {
+        return getSharedPreferences(PREFS, MODE_PRIVATE);
+    }
+
+    private boolean isLeftHanded() {
+        return prefs().getBoolean(KEY_LEFT_HANDED, false);
+    }
+
+    private void setLeftHanded(boolean left) {
+        prefs().edit().putBoolean(KEY_LEFT_HANDED, left).apply();
+    }
+
+    private String labelForHandedness() {
+        String side = isLeftHanded() ? t.handedLeft : t.handedRight;
+        String esc = isLeftHanded() ? t.handedRight : t.handedLeft;
+        return String.format(t.handedCard, side, esc, side);
+    }
+
+    private boolean isCheatMove() {
+        return prefs().getBoolean(KEY_CHEAT_MOVE, false);
+    }
+
+    private void setCheatMove(boolean on) {
+        prefs().edit().putBoolean(KEY_CHEAT_MOVE, on).apply();
+    }
+
+    private String labelForCheatMove() {
+        return String.format(t.cheatCard, isCheatMove() ? t.cheatOn : t.cheatOff);
+    }
 
     // ------------------------------------------------------------------ launch
 
     private void onPlay() {
         List<String> todo = missingBundled();
-        if (todo.isEmpty()) {
-            File dir = dataDir();
-            if (dir == null) {
-                refresh();
-                return;
-            }
-            String name = LANGUAGE_FILES[languageIndex()];
-            if (!new File(dir, name).isFile()) {
-                status.setText("缺少 " + name);
-                status.setTextColor(0xFFFF9E64);
-                detail.setText("当前语言（" + LANGUAGE_LABELS[languageIndex()] + "）需要把 "
-                        + name + " 放进：\n" + dir.getAbsolutePath()
-                        + "\n\n可以在上面「游戏内语言」换回日本語，或用 MT 管理器放进对应的 dat。");
-                progress.setText("");
-                return;
-            }
-            startGame();
+        if (!todo.isEmpty()) {
+            extractThenPlay(todo);
             return;
         }
-        extractThenPlay(todo);
+        File dir = dataDir();
+        if (dir == null) {
+            refresh();
+            return;
+        }
+        String name = LANGUAGE_FILES[languageIndex()];
+        if (!new File(dir, name).isFile()) {
+            status.setText(String.format(t.statusMissing, name));
+            status.setTextColor(0xFFFF9E64);
+            detail.setText(String.format(t.missingHint, t.inGameOptions[languageIndex()], name, dir.getAbsolutePath()));
+            progress.setText("");
+            return;
+        }
+        startGame();
     }
 
     private void startGame() {
@@ -306,16 +359,14 @@ public class LauncherActivity extends Activity {
 
     private void extractThenPlay(final List<String> todo) {
         play.setEnabled(false);
-        progress.setText("准备释放内置数据…");
+        progress.setText(t.progressPreparing);
         new Thread(new Runnable() {
             @Override public void run() {
                 try {
-                    for (String name : todo) {
-                        unpack(name);
-                    }
+                    for (String name : todo) unpack(name);
                     runOnUiThread(new Runnable() {
                         @Override public void run() {
-                            progress.setText("内置数据已就绪");
+                            progress.setText(t.progressReady);
                             play.setEnabled(true);
                             refresh();
                             startGame();
@@ -324,7 +375,7 @@ public class LauncherActivity extends Activity {
                 } catch (final Exception e) {
                     runOnUiThread(new Runnable() {
                         @Override public void run() {
-                            progress.setText("释放失败：" + e.getMessage());
+                            progress.setText(String.format(t.progressFailed, e.getMessage()));
                             play.setEnabled(true);
                         }
                     });
@@ -350,7 +401,7 @@ public class LauncherActivity extends Activity {
                     final int percent = (int) (done * 100 / total);
                     runOnUiThread(new Runnable() {
                         @Override public void run() {
-                            progress.setText("释放 " + name + "：" + percent + "%");
+                            progress.setText(String.format(t.progressPercent, name, percent));
                         }
                     });
                 }
@@ -368,9 +419,7 @@ public class LauncherActivity extends Activity {
 
     private File dataDir() {
         for (File dir : candidateDirs()) {
-            for (String name : LANGUAGE_FILES) {
-                if (new File(dir, name).isFile()) return dir;
-            }
+            if (new File(dir, "th10.dat").isFile()) return dir;
         }
         return null;
     }
@@ -392,31 +441,37 @@ public class LauncherActivity extends Activity {
     }
 
     private void refresh() {
+        play.setText(t.play);
+        handed.setText(labelForHandedness());
+        cheat.setText(labelForCheatMove());
+        inGameLanguage.setText(labelForInGameLanguage());
+        uiLanguage.setText(labelForUiLanguage());
+
         File dir = dataDir();
         StringBuilder sb = new StringBuilder();
         if (dir == null) {
-            status.setText("找不到游戏数据（th10.dat）");
+            status.setText(t.statusNoData);
             status.setTextColor(0xFFFF9E64);
-            sb.append("已查找：\n");
+            sb.append(t.searchedLabel).append('\n');
             for (File d : candidateDirs()) sb.append("  ").append(d.getAbsolutePath()).append('\n');
-            if (!missingBundled().isEmpty()) sb.append("本 APK 内置了数据，点「开始游戏」会先释放到应用目录。");
+            if (!missingBundled().isEmpty()) sb.append(t.bundledHint);
             detail.setText(sb.toString());
             progress.setText("");
             return;
         }
-        status.setText("已找到游戏数据");
+        status.setText(t.statusFound);
         status.setTextColor(0xFF7CD98B);
-        sb.append("数据目录：").append(dir.getAbsolutePath()).append('\n');
+        sb.append(t.dataDirLabel).append(dir.getAbsolutePath()).append('\n');
         File bgm = new File(dir, "thbgm.dat");
-        sb.append("thbgm.dat：").append(bgm.isFile() ? "有（可播放 BGM）" : "缺失（游戏可运行但无声）").append('\n');
+        sb.append(t.bgmLabel).append(bgm.isFile() ? t.bgmYes : t.bgmNo).append('\n');
         File font = new File(dir, "msgothic.ttc");
-        sb.append("msgothic.ttc：").append(font.isFile() ? "有" : "无（使用系统 CJK 字体）").append('\n');
+        sb.append(t.fontLabel).append(font.isFile() ? t.fontYes : t.fontNo).append('\n');
         String languageFile = LANGUAGE_FILES[languageIndex()];
         File languageDat = new File(dir, languageFile);
-        sb.append("当前语言：").append(LANGUAGE_LABELS[languageIndex()])
-          .append(languageIndex() == 0 ? "（仅 th10.dat）" : "（th10.dat + " + languageFile + "）")
-          .append(languageIndex() == 0 || languageDat.isFile() ? "" : "  ← 语言包缺失").append('\n');
-        sb.append("存档目录：").append(saveDir().getAbsolutePath());
+        sb.append(t.langLabel).append(t.inGameOptions[languageIndex()])
+          .append(languageIndex() == 0 ? " (th10.dat)" : " (th10.dat + " + languageFile + ")")
+          .append(languageIndex() == 0 || languageDat.isFile() ? "" : t.packMissing).append('\n');
+        sb.append(t.saveLabel).append(saveDir().getAbsolutePath());
         detail.setText(sb.toString());
         if (missingBundled().isEmpty()) progress.setText("");
     }
