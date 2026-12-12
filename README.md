@@ -10,7 +10,7 @@
 | 作者 / Author | **MinadukiTouka** |
 | 包名 / Package | `com.zun.th10` |
 | 类型 / Type | 非官方、非盈利的粉丝移植；C++ 原生重写 + SDL2 + OpenGL ES 3，**不是模拟器** |
-| 平台 / Platform | Android 8.0+（arm64-v8a） |
+| 平台 / Platform | Android 5.0+（arm64-v8a，OpenGL ES 3.0） |
 | 源码 / Source | https://github.com/MinadukiTouka/th10 |
 | 下载 / Releases | https://github.com/MinadukiTouka/th10/releases |
 | 测试与交流 QQ 群 / QQ group | **1074127230** |
@@ -21,7 +21,7 @@
 
 **东方风神录 ～ Mountain of Faith** 是上海爱丽丝幻乐团（Team Shanghai Alice / ZUN）2007 年发行的东方 Project 第 10 作。
 本移植是非官方、非盈利的粉丝项目：游戏逻辑用 C++ 重写，画面上用 SDL2 + OpenGL ES 3 原生渲染，
-在 Android 上直接运行。包名 `com.zun.th10`，支持 Android 8.0 及以上（arm64-v8a）。
+在 Android 上直接运行。包名 `com.zun.th10`，支持 Android 5.0 及以上（arm64-v8a，需要 OpenGL ES 3.0）。
 
 - 源码：<https://github.com/MinadukiTouka/th10>
 - 下载：<https://github.com/MinadukiTouka/th10/releases>
@@ -121,7 +121,7 @@ adb push th10.dat thbgm.dat /sdcard/Android/data/com.zun.th10/files/th10/
 
 **Touhou 10: Mountain of Faith** is the 10th Touhou Project game, released in 2007 by Team Shanghai Alice / ZUN.
 This is an unofficial, non-commercial fan port: the game logic is rewritten in C++ and rendered natively with
-SDL2 + OpenGL ES 3, running directly on Android. Package name `com.zun.th10`, Android 8.0+ (arm64-v8a).
+SDL2 + OpenGL ES 3, running directly on Android. Package name `com.zun.th10`, Android 5.0+ (arm64-v8a, OpenGL ES 3.0 required).
 
 - Source: <https://github.com/MinadukiTouka/th10>
 - Downloads: <https://github.com/MinadukiTouka/th10/releases>
@@ -232,7 +232,7 @@ Runtime diagnostics live in `Android/data/com.zun.th10/files/th10-save/th10-andr
 『**東方風神録 ～ Mountain of Faith**』は、2007 年に上海アリス幻樂団（Team Shanghai Alice / ZUN）が発表した
 東方 Project 第10作です。本プロジェクトは非公式・非営利のファンポートで、ゲームロジックを C++ で書き直し、
 SDL2 + OpenGL ES 3 でネイティブに描画して Android 上で直接動作します。パッケージ名は `com.zun.th10`、
-Android 8.0 以上（arm64-v8a）に対応しています。
+Android 5.0 以上（arm64-v8a、OpenGL ES 3.0 必須）に対応しています。
 
 - ソース: <https://github.com/MinadukiTouka/th10>
 - ダウンロード: <https://github.com/MinadukiTouka/th10/releases>

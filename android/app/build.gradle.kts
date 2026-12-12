@@ -9,7 +9,7 @@
 // Unlike TH08 there is no Rust step: the native side is CMake (SDL2 + game +
 // Android host). Properties:
 //   th10.abis        arm64-v8a (default) or x86_64 (emulator debug builds)
-//   th10.minSdk      26 (default)
+//   th10.minSdk      21 (default; Android 5.0, arm64 + GLES 3.0)
 //   th10.channel     release (default) | dev | debug; adds an applicationIdSuffix
 //   th10.versionName / th10.versionCode
 //   th10.keystore    keystore.properties for release signing
@@ -34,7 +34,7 @@ val thirdPartyDir: File = File(portDir, "third_party")
 fun prop(name: String): String? = (findProperty(name) as String?)?.takeIf { it.isNotBlank() }
 
 val abiList = (prop("th10.abis") ?: "arm64-v8a").split(',').map { it.trim() }.filter { it.isNotEmpty() }
-val minSdkLevel = (prop("th10.minSdk") ?: "26").toInt()
+val minSdkLevel = (prop("th10.minSdk") ?: "21").toInt()
 val appChannel = (prop("th10.channel") ?: "release").also {
     if (it !in listOf("release", "dev", "debug")) throw GradleException("th10.channel $it: release, dev or debug")
 }

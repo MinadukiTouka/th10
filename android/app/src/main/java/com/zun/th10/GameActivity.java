@@ -142,6 +142,10 @@ public class GameActivity extends SDLActivity {
         // 1) Pick a 60 Hz display mode explicitly. setFrameRate() is advisory on
         //    several OEM panels (Honor/OnePlus ignore seamless 90->60 changes), and
         //    a 90 Hz panel makes a 60 Hz game present in a 1-2-1 pattern.
+        //    Display.getSupportedModes() and preferredDisplayModeId appeared in
+        //    API 23; the try/catch below also protects older devices, but skip the
+        //    block explicitly so nothing resolves the newer classes at all.
+        if (Build.VERSION.SDK_INT < 23) return;
         try {
             android.view.Display display = getWindowManager().getDefaultDisplay();
             android.view.Display.Mode best = null;
