@@ -37,6 +37,9 @@ public class LauncherActivity extends Activity {
     private static final String KEY_CHEAT_MOVE = "cheat_move";
     private static final String KEY_LANGUAGE = "language";
     private static final String KEY_UI_LANGUAGE = "ui_language";
+    /** Constant label: readable regardless of the selected launcher language. */
+    private static final String LANGUAGE_ENTRY = "🌐 Language";
+    private static final String SITE_URL = "https://minadukitouka.github.io/touka-touhou-droid/";
 
     /** In-game languages; index matches the native host. */
     private static final String[] LANGUAGE_IDS = {"ja", "en", "chs", "cht"};
@@ -86,9 +89,9 @@ public class LauncherActivity extends Activity {
         subtitle.setPadding(0, dp(4), 0, dp(14));
         root.addView(subtitle);
 
-        // Language switch first: the one control that must be findable without
-        // reading the rest of the screen.
-        uiLanguage = button(labelForUiLanguage());
+        // The language entry is always the top card and always says "Language",
+        // so a player who cannot read the current locale can still find it.
+        uiLanguage = button(LANGUAGE_ENTRY);
         uiLanguage.setOnClickListener(v -> showUiLanguageDialog());
         root.addView(uiLanguage);
 
@@ -144,6 +147,21 @@ public class LauncherActivity extends Activity {
         help.setPadding(0, dp(20), 0, 0);
         root.addView(help);
 
+        // Official port site, always at the very bottom.
+        TextView site = new TextView(this);
+        site.setText(t.siteLabel + "\n" + SITE_URL);
+        site.setTextSize(12f);
+        site.setTextColor(0xFF8AB4F8);
+        site.setPadding(0, dp(18), 0, dp(8));
+        site.setClickable(true);
+        site.setOnClickListener(v -> {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(SITE_URL)));
+            } catch (Throwable ignored) {
+            }
+        });
+        root.addView(site);
+
         setContentView(scroll);
         refresh();
     }
@@ -184,11 +202,7 @@ public class LauncherActivity extends Activity {
     }
 
     private String labelForUiLanguage() {
-        String resolved = resolveUiLanguage(uiLanguagePref());
-        String suffix = "auto".equals(uiLanguagePref())
-                ? t.uiLanguageAuto + " · " + nativeUiName(resolved)
-                : nativeUiName(resolved);
-        return "🌐 " + t.languageCard + ": " + suffix;
+        return LANGUAGE_ENTRY;
     }
 
     private void showUiLanguageDialog() {
@@ -201,7 +215,7 @@ public class LauncherActivity extends Activity {
         entries[0] = t.uiLanguageAuto;
         for (int i = 0; i < UI_LANG_NAMES.length; i++) entries[i + 1] = UI_LANG_NAMES[i];
         new AlertDialog.Builder(this)
-                .setTitle(t.uiLanguageTitle)
+                .setTitle(LANGUAGE_ENTRY)
                 .setSingleChoiceItems(entries, checked, (dialog, which) -> {
                     prefs().edit().putString(KEY_UI_LANGUAGE, UI_LANG_IDS[which]).apply();
                     dialog.dismiss();

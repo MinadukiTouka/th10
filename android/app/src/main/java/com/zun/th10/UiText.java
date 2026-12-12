@@ -22,6 +22,7 @@ final class UiText {
     final String missingHint;
     final String progressPreparing, progressReady, progressPercent, progressFailed;
     final String help;
+    final String siteLabel;
 
     private UiText(Builder b) {
         appSubtitle = b.appSubtitle;
@@ -61,6 +62,7 @@ final class UiText {
         progressPercent = b.progressPercent;
         progressFailed = b.progressFailed;
         help = b.help;
+        siteLabel = b.siteLabel;
     }
 
     private static final class Builder {
@@ -73,6 +75,7 @@ final class UiText {
         String langLabel, saveLabel, searchedLabel, bundledHint, packMissing, missingHint;
         String progressPreparing, progressReady, progressPercent, progressFailed;
         String help;
+        String siteLabel;
         Builder app(String s) { appSubtitle = s; return this; }
         Builder ui(String a, String b) { uiLanguageTitle = a; uiLanguageAuto = b; return this; }
         Builder cards(String language, String play, String recheck) { languageCard = language; this.play = play; this.recheck = recheck; return this; }
@@ -94,6 +97,7 @@ final class UiText {
             progressPreparing = preparing; progressReady = ready; progressPercent = percent; progressFailed = failed; return this;
         }
         Builder help(String s) { help = s; return this; }
+        Builder site(String s) { siteLabel = s; return this; }
         UiText build() { return new UiText(this); }
     }
 
@@ -134,6 +138,7 @@ final class UiText {
                     + "触屏：按住拖动移动并射击，第二根手指 = 低速。\n"
                     + "Bomb = 点画面一侧的黑边（右手模式在右侧，左手模式在左侧）。\n"
                     + "左上角「≡」和圆形「Esc」都是 Esc；Back 键同 Esc。没有退出按钮，回桌面用 Home。")
+            .site("官网")
             .build();
 
     static final UiText EN = new Builder()
@@ -163,6 +168,7 @@ final class UiText {
                     + "Touch: drag to move and shoot, a second finger focuses.\n"
                     + "Bomb: tap the black bar on your dominant-hand side (right side when right-handed).\n"
                     + "The ≡ button and the round Esc button both send Escape; Back does the same. Quit with Home.")
+            .site("Official site")
             .build();
 
     static final UiText JA = new Builder()
@@ -192,6 +198,7 @@ final class UiText {
                     + "タッチ：ドラッグで移動と射撃、2本目の指で低速。\n"
                     + "ボム：利き手側の黒帯をタップ（右利きなら右側）。\n"
                     + "「≡」ボタンと円形の「Esc」ボタンはどちらも Esc です。ホームで終了します。")
+            .site("公式サイト")
             .build();
 
     static final UiText RU = new Builder()
@@ -220,6 +227,7 @@ final class UiText {
                     + "Сенсор: перетаскивание — движение и стрельба, второй палец — фокус.\n"
                     + "Бомба: нажмите на чёрную полосу со стороны ведущей руки.\n"
                     + "Кнопка ≡ и круглая Esc отправляют Escape; Back делает то же. Выход — Home.")
+            .site("Официальный сайт")
             .build();
 
     static final UiText ES = new Builder()
@@ -248,6 +256,7 @@ final class UiText {
                     + "Táctil: arrastra para moverte y disparar, un segundo dedo enfoca.\n"
                     + "Bomba: toca la barra negra del lado de tu mano dominante.\n"
                     + "El botón ≡ y el botón redondo Esc envían Escape; Back hace lo mismo. Sal con Home.")
+            .site("Sitio oficial")
             .build();
 
     static final UiText PT = new Builder()
@@ -276,5 +285,6 @@ final class UiText {
                     + "Toque: arraste para mover e atirar, o segundo dedo foca.\n"
                     + "Bomba: toque na barra preta do lado da mão dominante.\n"
                     + "O botão ≡ e o botão redondo Esc enviam Escape; Back faz o mesmo. Saia com Home.")
+            .site("Site oficial")
             .build();
 }

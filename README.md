@@ -53,8 +53,9 @@ adb push th10.dat thbgm.dat /sdcard/Android/data/com.zun.th10/files/th10/
   第二根手指低速，菜单滑动 / 点按 / 双指返回
 - **Bomb**：点优势手一侧的黑边（右手右侧 / 左手左侧）
 - **惯用手切换**：右手（Esc 左上 / Bomb 右侧）或左手（Esc 右上 / Bomb 左侧），启动器里切换
-- **启动器多语言**：启动界面最上方是 🌐「界面语言」，可选 跟随系统 / 中文 / 日本語 / English / Русский /
-  Español / Português（语言名都以本语言书写，看不懂中文也能找到）
+- **启动器多语言**：设置页最上方常驻 **🌐 Language** 入口（固定英文，任何人一眼能认），
+  可选 跟随系统 / 中文 / 日本語 / English / Русский / Español / Português（语言名都以本语言书写）
+- **官网**：启动界面最下方是移植站链接 <https://minadukitouka.github.io/touka-touhou-droid/>（点击打开）
 - **游戏内语言**：启动器里可选 日本語 / English / 简体中文 / 繁體中文。日文 `th10.dat` 是基底，
   英文与中文为差异包 `th10_en.dat` / `th10_zh.dat`（只含与基底不同的文件，简中繁中共用；
   繁中覆盖对话与部分图片，其余仍为简体）
@@ -159,9 +160,11 @@ adb push th10.dat thbgm.dat /sdcard/Android/data/com.zun.th10/files/th10/
   Traditional covers dialogue and some images, the rest stays simplified
 - **Esc**: the thin `≡` button and the round `Esc` button both send Escape; Back key does the same.
   There is no quit button — leave with Home
-- **Multilingual launcher**: the first card is a 🌐 "Launcher language" switch offering Follow system /
-  中文 / 日本語 / English / Русский / Español / Português (each name in its own script, so nobody has to
-  read Chinese to find it)
+- **Multilingual launcher**: a permanent **🌐 Language** entry sits at the top of the settings page
+  (always English, so anyone can find it) offering Follow system / 中文 / 日本語 / English / Русский /
+  Español / Português, with each name in its own script
+- **Official site**: the port's site link <https://minadukitouka.github.io/touka-touhou-droid/> is at the
+  very bottom of the launcher and opens in the browser
 - **Bundled font**: the public build ships `msgothic.ttc`, no system font required
 - **Fixed 60 fps**: a 60 Hz mode is requested on 90 Hz / 120 Hz panels
 
@@ -266,8 +269,10 @@ adb push th10.dat thbgm.dat /sdcard/Android/data/com.zun.th10/files/th10/
   繁体字は会話と一部画像のみで他は簡体字のまま）
 - **Esc**: 「≡」ボタンと円形の「Esc」ボタンはどちらも Esc と同じ。戻るキーも Esc。
   終了ボタンはありません（ホームで抜けます）
-- **ランチャーの多言語化**: 起動画面の一番上に 🌐「ランチャー言語」があり、システムに従う / 中文 / 日本語 /
-  English / Русский / Español / Português から選べます（各言語名はその言語で表記）
+- **ランチャーの多言語化**: 設定ページ最上部に **🌐 Language** を常設（常に英語表記なので誰でも見つけられます）。
+  システムに従う / 中文 / 日本語 / English / Русский / Español / Português から選べます（各言語名はその言語で表記）
+- **公式サイト**: 起動画面の最下部に移植サイト <https://minadukitouka.github.io/touka-touhou-droid/> への
+  リンクがあり、タップでブラウザが開きます
 - **フォント同梱**: 公開版には `msgothic.ttc` が入っており、システムフォント不要
 - **60 fps 固定**: 90 Hz / 120 Hz の画面では 60 Hz モードを要求します
 
