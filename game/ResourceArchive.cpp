@@ -3,9 +3,10 @@ namespace th10 {
 bool ResourceArchive::name_equal(const char* first,const char* second) noexcept {
     for(;;){u8 a=*first++,b=*second++;if(a>='A'&&a<='Z')a+=32;if(b>='A'&&b<='Z')b+=32;if(a!=b)return false;if(!a)return true;}
 }
-// Traditional Chinese uses .mst for messages and .ant for the replaced images.
-// Returns false when the name does not have a traditional spelling or does not
-// fit in the caller's buffer.
+// Traditional Chinese uses .mst for the message files and .ant for the replaced
+// images (the Chinese release keeps both variants in one archive). Returns false
+// when the name does not have a traditional spelling or does not fit in the
+// caller's buffer.
 static bool traditional_name(const char* name,char* output,std::size_t capacity) noexcept {
     struct Mapping {const char* from;const char* to;};
     static constexpr Mapping mappings[]={{"msg","mst"},{"anm","ant"}};

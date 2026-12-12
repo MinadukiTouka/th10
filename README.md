@@ -53,8 +53,10 @@ adb push th10.dat thbgm.dat /sdcard/Android/data/com.zun.th10/files/th10/
   第二根手指低速，菜单滑动 / 点按 / 双指返回
 - **Bomb**：点优势手一侧的黑边（右手右侧 / 左手左侧）
 - **惯用手切换**：右手（Esc 左上 / Bomb 右侧）或左手（Esc 右上 / Bomb 左侧），启动器里切换
+- **游戏内语言**：启动器里可选 日本語 / English / 简体中文 / 繁體中文，读取对应版本的 `th10.dat`：
+  日文原版 `th10.dat`、官方英文 `th10e.dat`、汉化版 `th10c.dat`（简中/繁中共用；繁中覆盖对话与部分图片，其余仍为简体）
 - **Esc**：细「≡」与圆形「Esc」两个按钮都等同键盘 Esc，Back 键同 Esc；没有退出按钮，回桌面用 Home
-- **中文启动器**：数据检查、权限说明、惯用手设置均为简体中文（游戏内文本保持原版日文）
+- **中文启动器**：数据检查、权限说明、惯用手设置均为简体中文
 - **字体内置**：公开包自带 `msgothic.ttc`，不依赖系统字体
 - **60 fps 固定节奏**：在 90 Hz / 120 Hz 屏幕上请求并锁定 60 Hz
 
@@ -107,6 +109,7 @@ adb push th10.dat thbgm.dat /sdcard/Android/data/com.zun.th10/files/th10/
 | `1.0.6a` | 矩阵 / 向量打包上传（实验） |
 | **`1.1.0`** | 整帧一次顶点上传（draw 命令队列）、作弊移动开关、回放改 .rpyv 旁挂 |
 | `1.0.6b` | 顶点环形缓冲（实验，已回退） |
+| **`1.2.x`** | 启动器「游戏内语言」：日本語 / English / 简体中文 / 繁體中文，按选择加载 `th10.dat` / `th10e.dat` / `th10c.dat` |
 
 ---
 
@@ -147,12 +150,15 @@ adb push th10.dat thbgm.dat /sdcard/Android/data/com.zun.th10/files/th10/
 - **Bomb**: tap the black bar on your dominant-hand side (right for right-handed, left for left-handed)
 - **Handedness**: right-handed (Esc top-left, bomb on the right) or left-handed (Esc top-right, bomb on the
   left), switchable in the launcher
+- **In-game language**: the launcher picks Japanese / English / Simplified Chinese / Traditional Chinese and
+  loads the matching archive: `th10.dat` (original), `th10e.dat` (official English), `th10c.dat` (the Chinese
+  release, shared by both Chinese variants; Traditional covers dialogue and some images, the rest stays simplified)
 - **Esc**: the thin `≡` button and the round `Esc` button both send Escape; Back key does the same.
   There is no quit button — leave with Home
 - **Chinese launcher**: data check, permission notes and the handedness switch are in Simplified Chinese
-  (in-game text stays Japanese)
 - **Bundled font**: the public build ships `msgothic.ttc`, no system font required
 - **Fixed 60 fps**: a 60 Hz mode is requested on 90 Hz / 120 Hz panels
+
 
 ### Controls
 
@@ -247,9 +253,12 @@ adb push th10.dat thbgm.dat /sdcard/Android/data/com.zun.th10/files/th10/
   （離してから 180 ms 継続）、2本目の指で低速、メニューはスワイプ / タップ / 2本指タップ
 - **ボム**: 利き手側の黒帯をタップ（右利きは右、左利きは左）
 - **利き手切り替え**: 右利き（Esc 左上・ボム右）／左利き（Esc 右上・ボム左）をランチャーで切り替え
+- **ゲーム内言語**: ランチャーで 日本語 / English / 簡体字 / 繁体字 を選択し、対応するアーカイブを読み込みます：
+  `th10.dat`（原版）、`th10e.dat`（公式英語版）、`th10c.dat`（中国語版。簡体字・繁体字で共用、繁体字は
+  会話と一部画像のみで他は簡体字のまま）
 - **Esc**: 「≡」ボタンと円形の「Esc」ボタンはどちらも Esc と同じ。戻るキーも Esc。
   終了ボタンはありません（ホームで抜けます）
-- **中国語ランチャー**: データ確認・権限の説明・利き手設定は簡体字中国語（ゲーム内テキストは日本語のまま）
+- **中国語ランチャー**: データ確認・権限の説明・利き手設定は簡体字中国語
 - **フォント同梱**: 公開版には `msgothic.ttc` が入っており、システムフォント不要
 - **60 fps 固定**: 90 Hz / 120 Hz の画面では 60 Hz モードを要求します
 

@@ -46,7 +46,7 @@ public class LauncherActivity extends Activity {
     /** Languages offered in the in-game text card; index matches the native side. */
     private static final String[] LANGUAGE_IDS = {"ja", "en", "chs", "cht"};
     private static final String[] LANGUAGE_LABELS = {"日本語（原版）", "English（官方英文）",
-                                                    "简体中文（汉化版）", "繁體中文（漢化版）"};
+                                                    "简体中文（汉化版）", "繁體中文（汉化版 · 部分簡體）"};
     private static final String[] LANGUAGE_FILES = {"th10.dat", "th10e.dat", "th10c.dat", "th10c.dat"};
     /** Assets that may be bundled; the -full build ships data and, when present, the language dats. */
     private static final String[] BUNDLED = {"th10.dat", "th10e.dat", "th10c.dat", "thbgm.dat", "msgothic.ttc"};
