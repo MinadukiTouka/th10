@@ -81,7 +81,7 @@ adb push th10.dat thbgm.dat /sdcard/Android/data/com.zun.th10/files/th10/
 
 - 原生层：`ndk-build`（SDL2 2.32.10 + FreeType 2.15.0 + 游戏 + host）→ `libmain.so`
 - 打包：Gradle 9.8.2 + AGP 9.4.1 + JDK 17，NDK r27b，minSdk 26 / target 36，arm64-v8a
-- 当前版本 [v1.1.0](https://github.com/MinadukiTouka/th10/releases/tag/v1.1.0)
+- 当前版本 [v1.4.1](https://github.com/MinadukiTouka/th10/releases/tag/v1.4.1)
 - 公开包只内置字体（约 14 MB）；另有内置全部数据的 `-full` 自用包（约 425 MB），不对外提供
 
 ### 性能与已知问题
@@ -107,7 +107,7 @@ adb push th10.dat thbgm.dat /sdcard/Android/data/com.zun.th10/files/th10/
 | --- | --- |
 | `1.0.0` | 首个可运行版本 |
 | `1.0.1` | 60 fps 节奏修正、Back 键映射 Esc、启动自检 |
-| [`1.0.2`](https://github.com/MinadukiTouka/th10/releases/tag/v1.0.2) | 圆形「Esc」按钮、拖进黑边修复、Bomb 与惯用手、公开包 / `-full` 分包（当前发布版） |
+| [`1.0.2`](https://github.com/MinadukiTouka/th10/releases/tag/v1.0.2) | 圆形「Esc」按钮、拖进黑边修复、Bomb 与惯用手、公开包 / `-full` 分包（历史版本） |
 | `1.0.5` | 恢复 1.0.3 的节奏策略，加入逐帧诊断 |
 | `1.0.6a` | 矩阵 / 向量打包上传（实验） |
 | **`1.1.0`** | 整帧一次顶点上传（draw 命令队列）、作弊移动开关、回放改 .rpyv 旁挂 |
@@ -187,7 +187,7 @@ Keyboard: arrows to move, `Z` shoot, `X` bomb, `Shift` focus, `Esc` pause.
 
 - Native: `ndk-build` (SDL2 2.32.10 + FreeType 2.15.0 + game + host) → `libmain.so`
 - Packaging: Gradle 9.8.2 + AGP 9.4.1 + JDK 17, NDK r27b, minSdk 26 / target 36, arm64-v8a
-- Current release: [v1.1.0](https://github.com/MinadukiTouka/th10/releases/tag/v1.1.0)
+- Current release: [v1.4.1](https://github.com/MinadukiTouka/th10/releases/tag/v1.4.1)
 - The public build bundles only the font (about 14 MB); a private `-full` build with all data
   (about 425 MB) is not distributed
 
@@ -217,7 +217,7 @@ Runtime diagnostics live in `Android/data/com.zun.th10/files/th10-save/th10-andr
 | --- | --- |
 | `1.0.0` | First playable build |
 | `1.0.1` | 60 fps pacing fix, Back key mapped to Esc, startup diagnostics |
-| [`1.0.2`](https://github.com/MinadukiTouka/th10/releases/tag/v1.0.2) | Round Esc button, drag-into-bar fix, bomb and handedness, public / `-full` split (current release) |
+| [`1.0.2`](https://github.com/MinadukiTouka/th10/releases/tag/v1.0.2) | Round Esc button, drag-into-bar fix, bomb and handedness, public / `-full` split (historical) |
 | `1.0.5` | Restored the 1.0.3 pacing strategy, per-frame diagnostics |
 | `1.0.6a` | Packed matrix / vector uploads (experimental) |
 | **`1.1.0`** | One vertex upload per frame (draw command queue), cheat-move option, .rpyv replay sidecar |
@@ -294,7 +294,7 @@ adb push th10.dat thbgm.dat /sdcard/Android/data/com.zun.th10/files/th10/
 
 - ネイティブ層: `ndk-build`（SDL2 2.32.10 + FreeType 2.15.0 + ゲーム + host）→ `libmain.so`
 - パッケージング: Gradle 9.8.2 + AGP 9.4.1 + JDK 17、NDK r27b、minSdk 26 / target 36、arm64-v8a
-- 現行リリース: [v1.1.0](https://github.com/MinadukiTouka/th10/releases/tag/v1.1.0)
+- 現行リリース: [v1.4.1](https://github.com/MinadukiTouka/th10/releases/tag/v1.4.1)
 - 公開版はフォントのみ同梱（約 14 MB）。全データを同梱した `-full` 版（約 425 MB）は配布していません
 
 ### 性能と既知の問題
@@ -323,7 +323,7 @@ draw call が ~30 から ~110 に増えると 60 fps が 12–15 fps まで落�
 | --- | --- |
 | `1.0.0` | 最初の動作版 |
 | `1.0.1` | 60 fps ペーシング修正、戻るキーを Esc に、起動時診断 |
-| [`1.0.2`](https://github.com/MinadukiTouka/th10/releases/tag/v1.0.2) | 円形「Esc」ボタン、黒帯ドラッグ修正、ボムと利き手、公開版 / `-full` 版の分離（現行リリース） |
+| [`1.0.2`](https://github.com/MinadukiTouka/th10/releases/tag/v1.0.2) | 円形「Esc」ボタン、黒帯ドラッグ修正、ボムと利き手、公開版 / `-full` 版の分離（過去のリリース） |
 | `1.0.5` | 1.0.3 のペーシング方式に戻し、フレーム診断を追加 |
 | `1.0.6a` | 行列・ベクトルのパッキング（実験） |
 | **`1.1.0`** | 1 フレーム 1 回の頂点アップロード（描画コマンドキュー）、チート移動、.rpyv サイドカー |
