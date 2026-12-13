@@ -211,12 +211,15 @@ public class LauncherActivity extends Activity {
         for (int i = 0; i < UI_LANG_IDS.length; i++) {
             if (UI_LANG_IDS[i].equals(pref)) checked = i;
         }
-        String[] entries = new String[UI_LANG_IDS.length + 1];
+        // Row 0 is "follow system"; the remaining rows are the native names, so
+        // the array has exactly one entry per UI_LANG_IDS element (no holes).
+        String[] entries = new String[UI_LANG_IDS.length];
         entries[0] = t.uiLanguageAuto;
         for (int i = 0; i < UI_LANG_NAMES.length; i++) entries[i + 1] = UI_LANG_NAMES[i];
         new AlertDialog.Builder(this)
                 .setTitle(LANGUAGE_ENTRY)
                 .setSingleChoiceItems(entries, checked, (dialog, which) -> {
+                    if (which < 0 || which >= UI_LANG_IDS.length) return;
                     prefs().edit().putString(KEY_UI_LANGUAGE, UI_LANG_IDS[which]).apply();
                     dialog.dismiss();
                     recreate();
