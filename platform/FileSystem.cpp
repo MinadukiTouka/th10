@@ -26,8 +26,11 @@ void ArchiveEnvironment::decrypt(u8* bytes,u32 length,const ArchiveCipher& ciphe
 u8* ArchiveEnvironment::decompress(u8* bytes,u32 length,u8* output,u32 capacity){const bool allocated=!output;if(allocated)output=allocate_bytes(capacity);if(output&&decode_lzss(bytes,length,output,capacity,dictionary)<0){if(allocated)release_bytes(output);return nullptr;}return output;}
 FileSystem::FileSystem(FileHost& h):host(h),archives(h){archive=&resources;lock_depth=&depth;current_handle=&handle;language.initialize();}
 FileSystem::~FileSystem(){if(handle!=0xffffffff)host.close(handle);language.release(archives);resources.release(archives);}
-bool FileSystem::attach_archive(const char* name){decoded.clear();cache_bytes=0;resources.fallback=nullptr;language.release(archives);return resources.open(name,false,archives);}
-bool FileSystem::attach_language(const char* name){decoded.clear();cache_bytes=0;if(!language.open(name,false,archives)){resources.fallback=nullptr;return false;}resources.fallback=&language;return true;}
+// The language archive is a diff pack: its entries shadow the base file and
+// everything else falls through. It therefore has to be the *primary* archive
+// (the one `archive` points at), with the base as its fallback.
+bool FileSystem::attach_archive(const char* name){decoded.clear();cache_bytes=0;language.release(archives);language.fallback=nullptr;resources.fallback=nullptr;archive=&resources;return resources.open(name,false,archives);}
+bool FileSystem::attach_language(const char* name){decoded.clear();cache_bytes=0;if(!language.open(name,false,archives)){language.fallback=nullptr;resources.fallback=nullptr;archive=&resources;return false;}language.fallback=&resources;archive=&language;return true;}
 u8* FileSystem::allocate_bytes(u32 bytes){return archives.allocate_bytes(bytes);}
 void FileSystem::release_bytes(void* bytes){archives.release_bytes(bytes);}
 u32 FileSystem::open(const char* name,bool write){return host.open(name,write);}
@@ -36,7 +39,7 @@ void FileSystem::read(u32 id,u8* output,u32 count,u32* actual){*actual=host.read
 void FileSystem::write(u32 id,const u8* input,u32 count,u32* actual){*actual=host.write(id,input,count);}
 void FileSystem::close(u32 id){host.close(id);}
 bool FileSystem::prewarm(const char* name){
-    const auto* entry=resources.find(name);if(!entry||!entry->size||entry->size>cache_limit)return false;
+    const auto* entry=archive->find(name);if(!entry||!entry->size||entry->size>cache_limit)return false;
     // The canonical archive name preserves its own case-insensitive lookup.
     const std::string key=entry->name;auto found=decoded.find(key);
     if(found!=decoded.end()){found->second.used=++cache_clock;return true;}
@@ -45,13 +48,13 @@ bool FileSystem::prewarm(const char* name){
         cache_bytes-=victim->second.bytes.size();decoded.erase(victim);
     }
     CachedResource value;value.bytes.resize(entry->size);value.used=++cache_clock;
-    if(!resources.read(entry->name,value.bytes.data(),archives))return false;
+    if(!archive->read(entry->name,value.bytes.data(),archives))return false;
     cache_bytes+=entry->size;decoded.emplace(key,std::move(value));return true;
 }
 void FileSystem::read_archive(const char* name,u8* output){
-    const auto* entry=resources.find(name);if(!entry)return;
+    const auto* entry=archive->find(name);if(!entry)return;
     const auto found=decoded.find(entry->name);if(found!=decoded.end()){++cache_hits;found->second.used=++cache_clock;std::memcpy(output,found->second.bytes.data(),entry->size);return;}
     ++cache_misses;if(prewarm(name)){std::memcpy(output,decoded.find(entry->name)->second.bytes.data(),entry->size);return;}
-    resources.read(name,output,archives);
+    archive->read(name,output,archives);
 }
 }

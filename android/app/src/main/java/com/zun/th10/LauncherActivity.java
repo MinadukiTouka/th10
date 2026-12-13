@@ -42,8 +42,8 @@ public class LauncherActivity extends Activity {
     private static final String SITE_URL = "https://minadukitouka.github.io/touka-touhou-droid/";
 
     /** In-game languages; index matches the native host. */
-    private static final String[] LANGUAGE_IDS = {"ja", "en", "chs", "cht"};
-    private static final String[] LANGUAGE_FILES = {"th10.dat", "th10_en.dat", "th10_zh.dat", "th10_zh.dat"};
+    private static final String[] LANGUAGE_IDS = {"ja", "en", "chs"};
+    private static final String[] LANGUAGE_FILES = {"th10.dat", "th10_en.dat", "th10_zh.dat"};
 
     /** Launcher UI languages, in the order shown in the dialog ("auto" first). */
     private static final String[] UI_LANG_IDS = {"auto", "zh", "ja", "en", "ru", "es", "pt"};
@@ -251,9 +251,11 @@ public class LauncherActivity extends Activity {
     }
 
     private void showInGameLanguageDialog() {
+        String[] options = new String[LANGUAGE_IDS.length];
+        System.arraycopy(t.inGameOptions, 0, options, 0, LANGUAGE_IDS.length);
         new AlertDialog.Builder(this)
                 .setTitle(t.inGameTitle)
-                .setSingleChoiceItems(t.inGameOptions, languageIndex(), (dialog, which) -> {
+                .setSingleChoiceItems(options, languageIndex(), (dialog, which) -> {
                     setLanguage(LANGUAGE_IDS[which]);
                     inGameLanguage.setText(labelForInGameLanguage());
                     refresh();

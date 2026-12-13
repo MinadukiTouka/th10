@@ -51,7 +51,7 @@ public class GameActivity extends SDLActivity {
     private static final String KEY_LEFT_HANDED = "left_handed";
     private static final String KEY_CHEAT_MOVE = "cheat_move";
     private static final String KEY_LANGUAGE = "language";
-    private static final String[] LANGUAGE_IDS = {"ja", "en", "chs", "cht"};
+    private static final String[] LANGUAGE_IDS = {"ja", "en", "chs"};
 
     private LinearLayout overlay;
 
