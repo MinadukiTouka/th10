@@ -1,4 +1,5 @@
 #include "AnmText.hpp"
+#include <algorithm>
 namespace th10 {
 // 0x4479d0. Sprite coordinates are converted separately, with truncation.
 void AnmText::draw_sprite(const AnmSprite& sprite,void* texture,i32 offset,i32 size,u32 color,const char* text,bool flat,AnmTextEnvironment& env){
@@ -26,9 +27,12 @@ void TextRaster::draw(const TextureRect& rectangle,i32 offset,i32 size,u32 color
     const i32 font_index=size<=17?0:size>=31?14:size-17;
     if(size<17)size=17;
     auto& image=*env.bitmap;
-    if(flat)image.fill_text_background(color);else std::memset(image.pixels,0,static_cast<u32>(image.byte_size));
-    const auto context=image.device_context,old_font=env.select_font(context,env.fonts[font_index]);
+    // Only the first `rows` rows are read (invert_alpha / edge fill) or
+    // uploaded; the rest of the 1024x64 atlas is dead scratch this draw.
     const i32 rows=static_cast<i32>(static_cast<u32>(size)*2+6),x=static_cast<i32>(static_cast<u32>(offset)*2);
+    const i32 clearBytes=std::min(image.byte_size,rows*image.pitch);
+    if(flat)image.fill_text_background(color,clearBytes);else std::memset(image.pixels,0,static_cast<u32>(clearBytes));
+    const auto context=image.device_context,old_font=env.select_font(context,env.fonts[font_index]);
     image.invert_alpha(rows);env.transparent_background(context);
     const auto length=static_cast<u32>(std::strlen(text));
     if(!flat){env.text_color(context,0);env.text_out(context,static_cast<i32>(static_cast<u32>(x)+2),2,text,length);}

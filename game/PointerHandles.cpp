@@ -6,6 +6,7 @@ namespace th10 {
 #if UINTPTR_MAX==0xffffffffu
 u32 pointer_handle(const void* p) noexcept {return u32(reinterpret_cast<std::uintptr_t>(p));}
 const void* pointer_from_handle(u32 h) noexcept {return reinterpret_cast<const void*>(std::uintptr_t(h));}
+void pointer_handles_reset() noexcept {}
 #else
 namespace {
 // Handles are only minted for text arguments (names, stage and difficulty
@@ -21,5 +22,8 @@ u32 pointer_handle(const void* p) noexcept {
     const u32 handle=u32(pointers.size());pointers.push_back(p);handles.emplace(p,handle);return handle;
 }
 const void* pointer_from_handle(u32 h) noexcept {return h<pointers.size()?pointers[h]:nullptr;}
+// Every stage reload mints handles for the freshly allocated ECL buffers and
+// for result/title strings; without this the map grows for the whole run.
+void pointer_handles_reset() noexcept {handles.clear();pointers.resize(1);}
 #endif
 }

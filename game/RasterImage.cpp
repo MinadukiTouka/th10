@@ -2,8 +2,14 @@
 namespace th10 {
 // 0x436ca0 always writes the atlas as A4R4G4B4, including its padding.
 void RasterImage::fill_text_background(u32 color) noexcept {
+    fill_text_background(color,byte_size);
+}
+// Same fill limited to the first `bytes` of the atlas (AnmText only uses the
+// rows its current label occupies).
+void RasterImage::fill_text_background(u32 color,i32 bytes) noexcept {
+    if(bytes>byte_size)bytes=byte_size;if(bytes<0)bytes=0;
     const u16 pixel=((color>>12)&0xf00)|((color>>8)&0xf0)|((color>>4)&0xf);
-    for(i32 offset=0;offset<byte_size;offset+=2)__builtin_memcpy(pixels+offset,&pixel,2);
+    for(i32 offset=0;offset<bytes;offset+=2)__builtin_memcpy(pixels+offset,&pixel,2);
 }
 // 0x437160. Alpha inversion is used while loading animation textures, including
 // the transparent-color convention that clears RGB when A1 becomes zero.

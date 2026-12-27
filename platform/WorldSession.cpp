@@ -1,4 +1,5 @@
 #include "../game/CallbackNames.hpp"
+#include "../game/Types.hpp"
 #include "World.hpp"
 #include <cstdlib>
 namespace th10::browser {
@@ -60,7 +61,11 @@ struct SessionFrame final:GameSessionEnvironment {
 bool World::start(i32 mode){if(actors.session)__builtin_trap();SessionResources env(*this);auto* session=GameSessionResources::create(mode,env);if(!session)return false;effects.controller_flags=&session->session_flags;if(hud)hud->controller_stage=&session->replay_mode;return true;}
 void World::advance_loading_step(){if(!loading)return;SessionResources env(*this);GameSessionResources{*actors.session,env}.load_step(loading_progress);}
 void World::advance_loading(){while(loading)advance_loading_step();}
-void World::stop_session(){if(!actors.session)return;loading=false;auto* session=actors.session;SessionResources env(*this);GameSessionResources{*session,env}.shutdown();std::free(session);effects.controller_flags=nullptr;}
+void World::stop_session(){if(!actors.session)return;loading=false;auto* session=actors.session;SessionResources env(*this);GameSessionResources{*session,env}.shutdown();std::free(session);effects.controller_flags=nullptr;
+    // End of a stage / run (next stage, retry, game over, ending, title):
+    // every ECL thread is gone here, so the pointer-handle table can be
+    // dropped instead of keeping one entry per address for the whole run.
+    pointer_handles_reset();}
 void World::shutdown(){
     const auto previous_screen=state.pending_screen;state.pending_screen=3;stop_session();state.game.flags&=~0xb;
     SessionResources env(*this);for(u32 i=0;i<static_cast<u32>(SessionObject::Count);i++){const auto kind=static_cast<SessionObject>(i);if(auto* value=env.object(kind))destroy_object(kind,value);}state.pending_screen=previous_screen;

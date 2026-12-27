@@ -1,4 +1,5 @@
 #include "../game/CallbackNames.hpp"
+#include "../game/Types.hpp"
 #include "Application.hpp"
 #include <new>
 #include <cstdlib>
@@ -96,7 +97,7 @@ void AppScreens::enter_lock(ApplicationState&,u32){}void AppScreens::leave_lock(
 StartupScreen* AppScreens::create_startup_screen(ApplicationState&){auto& a=owner;a.startup=create<Startup>(a.state,a.engine,a.files,a.audio);if(!a.startup||!a.startup->initialize()){dispose(a.startup);a.error=-1;}a.sync_views();return a.startup_view;}
 void AppScreens::destroy_screens(ApplicationState&){owner.shutdown();}
 void AppScreens::create_title(){auto& a=owner;if(!a.ensure_world())return;a.title=create<Title>(a.state,a.engine,*a.startup->shared,a.fonts,a.input,a.audio,*a.startup->scores,a.effects);if(a.title){a.title->startup=a.startup->value;a.title->results=&a.world->results_services();if(!a.title->initialize()){dispose(a.title);a.error=-1;}}else a.error=-1;a.sync_views();}
-void AppScreens::destroy_title(TitleMenu*){dispose(owner.title);owner.sync_views();}
+void AppScreens::destroy_title(TitleMenu*){dispose(owner.title);pointer_handles_reset();owner.sync_views();}
 void AppScreens::create_game(i32 mode){auto& a=owner;if(!a.ensure_world())return;a.world->new_game=a.value.new_game;if(!a.world->start(mode))a.error=-1;a.sync_views();}
 void AppScreens::destroy_game(GameSession*){if(owner.world)owner.world->stop_session();owner.sync_views();}
 void AppScreens::create_ending(){auto& a=owner;if(!a.ensure_world())return;a.credits=create<Credits>(*a.world,a.captures);if(!a.credits||!a.credits->initialize()){dispose(a.credits);a.error=-1;}a.sync_views();}

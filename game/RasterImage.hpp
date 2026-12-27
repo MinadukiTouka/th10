@@ -18,6 +18,7 @@ struct RasterImage {
     bool invert_alpha(i32 rows) noexcept;
     bool fill_transparent_edges(u32 rows) noexcept;
     void fill_text_background(u32 color) noexcept;
+    void fill_text_background(u32 color,i32 bytes) noexcept;
 };
 static_assert(offsetof(RasterImage,pixels)==0x120);
 }

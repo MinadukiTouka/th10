@@ -22,6 +22,11 @@ using i64 = std::int64_t;
 // on 32-bit targets.
 u32 pointer_handle(const void*) noexcept;
 const void* pointer_from_handle(u32) noexcept;
+// Drops every minted handle (slot 0 stays nullptr). Only safe at a quiet point
+// where no ECL thread and no text format call is live: the end of a stage /
+// session (World::stop_session) and after the title is disposed. Minted
+// handles are process-local temporaries, never saved to replays or scores.
+void pointer_handles_reset() noexcept;
 struct Vec2 { float x, y; };
 struct Vec3 { float x, y, z; };
 struct Matrix4 {
