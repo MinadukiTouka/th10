@@ -108,6 +108,11 @@ std::uint32_t bomb_serial=0, escape_serial=0;
 double fire_until=0;                // release grace, seconds on host::seconds()
 int bomb_side=1;                    // +1 right black bar (right-handed), -1 left bar
 bool cheat_move=false;              // uncapped touch movement (launcher option)
+// Port menu / touch layout editor: while the Android overlay is in front the
+// main loop stops advancing the game clock and the audio.
+bool port_paused=false, pause_changed=false;
+// On-screen touch buttons (Hold Shot / Hold Focus); pulses go through the serials.
+bool button_shot=false, button_focus=false;
 
 touhou::input::TouchState touch_state(){
     touhou::input::TouchState s;if(!session||!session->app)return s;u32 raw[8];application_touch_state(session->app,raw);float values[5];std::memcpy(values,raw+3,20);
@@ -122,6 +127,23 @@ void key(InputSnapshot& s,u32 scan,u32 vk){s.scan_keys[scan]=128;s.virtual_keys[
 // Called from GameActivity (the ≡ / Esc buttons and the Back key).
 extern "C" JNIEXPORT void JNICALL Java_com_zun_th10_GameActivity_nativeTapEsc(JNIEnv*,jclass){
     ++escape_serial;
+}
+
+// The port menu and the touch layout editor pause the game: the main loop skips
+// the logic ticks (and the audio is paused) until this is cleared again.
+extern "C" JNIEXPORT void JNICALL Java_com_zun_th10_GameActivity_nativeSetPaused(JNIEnv*,jclass,jboolean paused){
+    const bool on=paused!=JNI_FALSE;if(on==port_paused)return;port_paused=on;pause_changed=true;
+    if(on){button_shot=button_focus=false;fire_until=0;cancel_touch();gestures.reset();for(auto& k:keyboard_map)k.hosted=false;}
+}
+
+// On-screen touch buttons: 0 = hold Shot, 1 = hold Focus.
+extern "C" JNIEXPORT void JNICALL Java_com_zun_th10_GameActivity_nativeSetHeld(JNIEnv*,jclass,jint action,jboolean down){
+    if(action==0)button_shot=down!=JNI_FALSE;else if(action==1)button_focus=down!=JNI_FALSE;
+}
+
+// On-screen Bomb button: one Bomb press.
+extern "C" JNIEXPORT void JNICALL Java_com_zun_th10_GameActivity_nativeTapBomb(JNIEnv*,jclass){
+    ++bomb_serial;
 }
 
 // Called from GameActivity: which black bar is the bomb zone. Mirrors the TH08
@@ -209,6 +231,7 @@ void log_diagnostics(){
 // Touch coordinates arrive normalised; the game wants 640x480 picture space,
 // which is pillarboxed inside the drawable (Renderer::picture).
 void touch_event(const SDL_Event& e){
+    if(port_paused)return;   // the Android overlay owns the screen while paused
     auto* r=sdl_renderer();if(!r)return;const auto& p=r->picture;if(p.width<=0||p.height<=0)return;
     // Deliberately NOT clamped to 0..1: a drag that runs into the black bar has
     // to keep moving the target, and TouchController's playfield bounds stop the
@@ -235,8 +258,8 @@ void touch_event(const SDL_Event& e){
 // policy (which also supplies shot/focus/bomb/escape).
 void native_input(Application* app){
     const auto now=host::seconds();
-    const bool firing=!fingers.empty()||now<fire_until;
-    gestures.controls(firing,fingers.size()>1,bomb_serial,escape_serial,0,0);
+    const bool firing=!fingers.empty()||now<fire_until||button_shot;
+    gestures.controls(firing,fingers.size()>1||button_focus,bomb_serial,escape_serial,0,0);
     gestures.unlimited=cheat_move;
 
     auto& snapshot=app->input.snapshot;std::memset(&snapshot,0,sizeof(snapshot));snapshot.focused=1;
@@ -279,10 +302,15 @@ int main(int,char**){
             if(e.type==SDL_QUIT)running=false;
             else if(e.type==SDL_FINGERDOWN||e.type==SDL_FINGERUP||e.type==SDL_FINGERMOTION)touch_event(e);
             else if(e.type==SDL_APP_WILLENTERBACKGROUND){foreground=false;cancel_touch();sdl_audio_pause(1);}
-            else if(e.type==SDL_APP_DIDENTERFOREGROUND){foreground=true;previous=host::seconds();accumulator=0;sdl_audio_pause(0);}
+            else if(e.type==SDL_APP_DIDENTERFOREGROUND){foreground=true;previous=host::seconds();accumulator=0;if(!port_paused)sdl_audio_pause(0);}
             else if(e.type==SDL_WINDOWEVENT&&e.window.event==SDL_WINDOWEVENT_FOCUS_LOST){for(auto& k:keyboard_map)k.hosted=false;cancel_touch();}
         }
-        if(!foreground){SDL_Delay(16);continue;}
+        if(pause_changed){
+            pause_changed=false;
+            if(port_paused)sdl_audio_pause(1);
+            else{previous=host::seconds();accumulator=0;audio_remainder=0;sdl_audio_pause(0);}
+        }
+        if(!foreground||port_paused){SDL_Delay(16);continue;}
 
         const double now=host::seconds(),delta=std::clamp(now-previous,0.,.1);previous=now;
         th10_loop_elapsed+=delta;audio_remainder+=delta*1000;const auto milliseconds=u32(std::floor(audio_remainder));audio_remainder-=milliseconds;
