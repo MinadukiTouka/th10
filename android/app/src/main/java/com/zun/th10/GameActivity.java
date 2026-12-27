@@ -94,6 +94,13 @@ public class GameActivity extends SDLActivity {
     /** Optional on-screen touch buttons: TH15 action mask -> TH10 virtual keys. */
     private static native void nativeSetOverlayActions(int mask);
 
+    /**
+     * Which control schemes are live. buttonsActive mirrors the on-screen
+     * button overlay being shown; both=false keeps the drag / two-finger /
+     * black-bar gesture scheme disabled while the buttons are active.
+     */
+    private static native void nativeSetTouchScheme(boolean buttonsActive, boolean both);
+
     private static void tapEsc() {
         try {
             nativeTapEsc();
@@ -263,11 +270,22 @@ public class GameActivity extends SDLActivity {
         touchOverlay.setVisibility(visible ? View.VISIBLE : View.GONE);
         if (!visible) touchOverlay.releaseTouches();
         touchOverlay.invalidate();
+        pushTouchScheme();
     }
 
     private void releaseTouchState() {
         if (touchOverlay != null) touchOverlay.releaseTouches();
         pushOverlayMask(0);
+    }
+
+    /** Tell native whether the button scheme is live and whether gestures stay on too. */
+    private void pushTouchScheme() {
+        boolean buttons = touchButtons != null && touchButtons.isEnabled()
+                && !portMenuActive && !touchEditing;
+        try {
+            nativeSetTouchScheme(buttons, touchButtons != null && touchButtons.bothSchemes());
+        } catch (Throwable ignored) {
+        }
     }
 
     private void removePortMenuView() {
@@ -429,6 +447,15 @@ public class GameActivity extends SDLActivity {
         addMenuButton(panel, t.touchTitle + ": " + (on ? t.touchEnabled : t.touchDisabled), on,
                 () -> {
                     touchButtons.setEnabled(!on);
+                    touchButtons.save();
+                    syncTouchOverlay();
+                    showTouchSettingsDialog();
+                });
+        addMenuSpacer(panel, 4f);
+        final boolean both = touchButtons.bothSchemes();
+        addMenuButton(panel, t.bothSchemes + ": " + (both ? t.touchEnabled : t.touchDisabled), both,
+                () -> {
+                    touchButtons.setBothSchemes(!both);
                     touchButtons.save();
                     syncTouchOverlay();
                     showTouchSettingsDialog();

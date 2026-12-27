@@ -115,6 +115,11 @@ bool port_paused=false, pause_changed=false;
 // Optional on-screen touch buttons (TH15 port's overlay): TH15 action mask,
 // translated to this game's virtual keys in native_input().
 std::atomic<u32> overlay_actions{0};
+// Which manipulation schemes are live. The button scheme (TH15 touch buttons +
+// joystick) and the drag / two-finger / black-bar gesture scheme are isolated by
+// default: with the buttons on, gestures are ignored unless the player turns on
+// "both schemes" in the port menu's touch page.
+bool touch_buttons_active=false, touch_both_schemes=false;
 
 touhou::input::TouchState touch_state(){
     touhou::input::TouchState s;if(!session||!session->app)return s;u32 raw[8];application_touch_state(session->app,raw);float values[5];std::memcpy(values,raw+3,20);
@@ -144,6 +149,15 @@ extern "C" JNIEXPORT void JNICALL Java_com_zun_th10_GameActivity_nativeSetPaused
 // Skip 0x200). Each bit presses the key the game already maps to that action.
 extern "C" JNIEXPORT void JNICALL Java_com_zun_th10_GameActivity_nativeSetOverlayActions(JNIEnv*,jclass,jint mask){
     overlay_actions.store(u32(mask));
+}
+
+// Button scheme on/off + "both schemes" flag from the port menu touch page.
+extern "C" JNIEXPORT void JNICALL Java_com_zun_th10_GameActivity_nativeSetTouchScheme(JNIEnv*,jclass,jboolean buttonsActive,jboolean both){
+    const bool active=buttonsActive!=JNI_FALSE,bothOn=both!=JNI_FALSE;
+    if(active==touch_buttons_active&&bothOn==touch_both_schemes)return;
+    touch_buttons_active=active;touch_both_schemes=bothOn;
+    // Switching to buttons-only drops a gesture that may be mid-drag.
+    if(touch_buttons_active&&!touch_both_schemes){cancel_touch();fire_until=0;}
 }
 
 // Called from GameActivity: which black bar is the bomb zone. Mirrors the TH08
@@ -232,6 +246,7 @@ void log_diagnostics(){
 // which is pillarboxed inside the drawable (Renderer::picture).
 void touch_event(const SDL_Event& e){
     if(port_paused)return;   // the Android overlay owns the screen while paused
+    if(touch_buttons_active&&!touch_both_schemes)return;   // button scheme only: no drag / two-finger / black-bar gestures
     auto* r=sdl_renderer();if(!r)return;const auto& p=r->picture;if(p.width<=0||p.height<=0)return;
     // Deliberately NOT clamped to 0..1: a drag that runs into the black bar has
     // to keep moving the target, and TouchController's playfield bounds stop the

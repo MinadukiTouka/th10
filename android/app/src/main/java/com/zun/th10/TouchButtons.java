@@ -45,6 +45,7 @@ final class TouchButtons {
     private static final float DEFAULT_OPACITY = 0.70f;
     private static final String PREFS = "port";
     private static final String KEY_ENABLED = "touch_buttons_enabled";
+    private static final String KEY_BOTH = "touch_both_schemes";
     private static final String KEY_LAYOUT = "touch_button_layout";
 
     static final class Control {
@@ -55,6 +56,10 @@ final class TouchButtons {
     private final SharedPreferences prefs;
     private final Control[] controls = new Control[COUNT];
     private boolean enabled;
+    // False (default): enabling the overlay switches to the button/joystick
+    // scheme only and the drag / two-finger / black-bar gestures are ignored.
+    // True: both schemes work at the same time.
+    private boolean bothSchemes;
 
     TouchButtons(Context context) {
         prefs = context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
@@ -76,6 +81,7 @@ final class TouchButtons {
 
     void reload() {
         enabled = prefs.getBoolean(KEY_ENABLED, false);
+        bothSchemes = prefs.getBoolean(KEY_BOTH, false);
         for (int i = 0; i < COUNT; i++) defaultControl(controls[i], i);
         String raw = prefs.getString(KEY_LAYOUT, "");
         if (raw == null || raw.isEmpty()) return;
@@ -112,11 +118,14 @@ final class TouchButtons {
                     .append(Float.toString(c.opacity)).append(',')
                     .append(c.visible ? '1' : '0');
         }
-        prefs.edit().putBoolean(KEY_ENABLED, enabled).putString(KEY_LAYOUT, raw.toString()).apply();
+        prefs.edit().putBoolean(KEY_ENABLED, enabled).putBoolean(KEY_BOTH, bothSchemes)
+                .putString(KEY_LAYOUT, raw.toString()).apply();
     }
 
     boolean isEnabled() { return enabled; }
     void setEnabled(boolean value) { enabled = value; }
+    boolean bothSchemes() { return bothSchemes; }
+    void setBothSchemes(boolean value) { bothSchemes = value; }
     Control control(int index) { return controls[index]; }
 
     void resetLayout() {
