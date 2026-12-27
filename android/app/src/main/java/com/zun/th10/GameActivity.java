@@ -98,8 +98,10 @@ public class GameActivity extends SDLActivity {
      * Which control schemes are live. buttonsActive mirrors the on-screen
      * button overlay being shown; both=false keeps the drag / two-finger /
      * black-bar gesture scheme disabled while the buttons are active.
+     * gestureAutofire=false when both schemes are on and the Z (Shot) button is
+     * shown: a playfield touch then only moves/focuses, it no longer shoots.
      */
-    private static native void nativeSetTouchScheme(boolean buttonsActive, boolean both);
+    private static native void nativeSetTouchScheme(boolean buttonsActive, boolean both, boolean gestureAutofire);
 
     private static void tapEsc() {
         try {
@@ -282,8 +284,13 @@ public class GameActivity extends SDLActivity {
     private void pushTouchScheme() {
         boolean buttons = touchButtons != null && touchButtons.isEnabled()
                 && !portMenuActive && !touchEditing;
+        boolean both = touchButtons != null && touchButtons.bothSchemes();
+        boolean zShown = touchButtons != null && touchButtons.control(0).visible; // 0 = Z (Shot)
+        // Both schemes + visible Z: the Z button shoots, so the gesture scheme's
+        // automatic shot (any finger on the playfield) is switched off.
+        boolean autofire = !(buttons && both && zShown);
         try {
-            nativeSetTouchScheme(buttons, touchButtons != null && touchButtons.bothSchemes());
+            nativeSetTouchScheme(buttons, both, autofire);
         } catch (Throwable ignored) {
         }
     }

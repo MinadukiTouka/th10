@@ -120,6 +120,9 @@ std::atomic<u32> overlay_actions{0};
 // default: with the buttons on, gestures are ignored unless the player turns on
 // "both schemes" in the port menu's touch page.
 bool touch_buttons_active=false, touch_both_schemes=false;
+// Gesture auto-fire (any finger down = Shot). Turned off when both schemes are
+// on AND the Z button is shown, so a tap on the playfield only moves/focuses.
+bool gesture_autofire=true;
 
 touhou::input::TouchState touch_state(){
     touhou::input::TouchState s;if(!session||!session->app)return s;u32 raw[8];application_touch_state(session->app,raw);float values[5];std::memcpy(values,raw+3,20);
@@ -152,10 +155,12 @@ extern "C" JNIEXPORT void JNICALL Java_com_zun_th10_GameActivity_nativeSetOverla
 }
 
 // Button scheme on/off + "both schemes" flag from the port menu touch page.
-extern "C" JNIEXPORT void JNICALL Java_com_zun_th10_GameActivity_nativeSetTouchScheme(JNIEnv*,jclass,jboolean buttonsActive,jboolean both){
-    const bool active=buttonsActive!=JNI_FALSE,bothOn=both!=JNI_FALSE;
-    if(active==touch_buttons_active&&bothOn==touch_both_schemes)return;
-    touch_buttons_active=active;touch_both_schemes=bothOn;
+// autofire=false: gesture auto-shoot is off (both schemes on and the Z button
+// shown) - a playfield touch still moves/focuses but no longer shoots.
+extern "C" JNIEXPORT void JNICALL Java_com_zun_th10_GameActivity_nativeSetTouchScheme(JNIEnv*,jclass,jboolean buttonsActive,jboolean both,jboolean autofire){
+    const bool active=buttonsActive!=JNI_FALSE,bothOn=both!=JNI_FALSE,autoOn=autofire!=JNI_FALSE;
+    if(active==touch_buttons_active&&bothOn==touch_both_schemes&&autoOn==gesture_autofire)return;
+    touch_buttons_active=active;touch_both_schemes=bothOn;gesture_autofire=autoOn;
     // Switching to buttons-only drops a gesture that may be mid-drag.
     if(touch_buttons_active&&!touch_both_schemes){cancel_touch();fire_until=0;}
 }
@@ -273,7 +278,7 @@ void touch_event(const SDL_Event& e){
 // policy (which also supplies shot/focus/bomb/escape).
 void native_input(Application* app){
     const auto now=host::seconds();
-    const bool firing=!fingers.empty()||now<fire_until;
+    const bool firing=gesture_autofire&&(!fingers.empty()||now<fire_until);
     gestures.controls(firing,fingers.size()>1,bomb_serial,escape_serial,0,0);
     gestures.unlimited=cheat_move;
 
