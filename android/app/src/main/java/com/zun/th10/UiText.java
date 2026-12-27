@@ -137,7 +137,7 @@ final class UiText {
                     + "存档（scoreth10.dat、th10.cfg、replay/）写在 /sdcard/Android/data/com.zun.th10/files/th10-save/。\n\n"
                     + "触屏：按住拖动移动并射击，第二根手指 = 低速。\n"
                     + "Bomb = 点画面一侧的黑边（右手模式在右侧，左手模式在左侧）。\n"
-                    + "左上角「≡」和圆形「Esc」都是 Esc；Back 键同 Esc。没有退出按钮，回桌面用 Home。")
+                    + "「≡」打开移植菜单（继续游戏 / 屏幕触屏按键）；圆形「Esc」和 Back 键 = Esc。没有退出按钮，回桌面用 Home。")
             .site("官网")
             .build();
 
@@ -167,7 +167,7 @@ final class UiText {
                     + "Saves (scoreth10.dat, th10.cfg, replay/) go to /sdcard/Android/data/com.zun.th10/files/th10-save/.\n\n"
                     + "Touch: drag to move and shoot, a second finger focuses.\n"
                     + "Bomb: tap the black bar on your dominant-hand side (right side when right-handed).\n"
-                    + "The ≡ button and the round Esc button both send Escape; Back does the same. Quit with Home.")
+                    + "≡ opens the port menu (Resume game / On-screen touch buttons); round Esc and Back send Escape. Quit with Home.")
             .site("Official site")
             .build();
 
@@ -197,7 +197,7 @@ final class UiText {
                     + "セーブ（scoreth10.dat、th10.cfg、replay/）は /sdcard/Android/data/com.zun.th10/files/th10-save/ に保存されます。\n\n"
                     + "タッチ：ドラッグで移動と射撃、2本目の指で低速。\n"
                     + "ボム：利き手側の黒帯をタップ（右利きなら右側）。\n"
-                    + "「≡」ボタンと円形の「Esc」ボタンはどちらも Esc です。ホームで終了します。")
+                    + "「≡」は移植メニュー（ゲームに戻る / 画面タッチボタン）、円形「Esc」と戻るキーは Esc です。終了はホームで。")
             .site("公式サイト")
             .build();
 
@@ -226,7 +226,7 @@ final class UiText {
                     + "Сохранения (scoreth10.dat, th10.cfg, replay/) пишутся в /sdcard/Android/data/com.zun.th10/files/th10-save/.\n\n"
                     + "Сенсор: перетаскивание — движение и стрельба, второй палец — фокус.\n"
                     + "Бомба: нажмите на чёрную полосу со стороны ведущей руки.\n"
-                    + "Кнопка ≡ и круглая Esc отправляют Escape; Back делает то же. Выход — Home.")
+                    + "≡ открывает меню порта (продолжить / экранные кнопки), круглая Esc и Back — Escape. Выход — Home.")
             .site("Официальный сайт")
             .build();
 
@@ -255,7 +255,7 @@ final class UiText {
                     + "Las partidas (scoreth10.dat, th10.cfg, replay/) se guardan en /sdcard/Android/data/com.zun.th10/files/th10-save/.\n\n"
                     + "Táctil: arrastra para moverte y disparar, un segundo dedo enfoca.\n"
                     + "Bomba: toca la barra negra del lado de tu mano dominante.\n"
-                    + "El botón ≡ y el botón redondo Esc envían Escape; Back hace lo mismo. Sal con Home.")
+                    + "≡ abre el menú del port (continuar / botones táctiles); el Esc redondo y Atrás envían Escape. Sal con Home.")
             .site("Sitio oficial")
             .build();
 
@@ -284,7 +284,7 @@ final class UiText {
                     + "Saves (scoreth10.dat, th10.cfg, replay/) vão para /sdcard/Android/data/com.zun.th10/files/th10-save/.\n\n"
                     + "Toque: arraste para mover e atirar, o segundo dedo foca.\n"
                     + "Bomba: toque na barra preta do lado da mão dominante.\n"
-                    + "O botão ≡ e o botão redondo Esc enviam Escape; Back faz o mesmo. Saia com Home.")
+                    + "≡ abre o menu do port (continuar / botões de toque); o Esc redondo e Voltar enviam Escape. Saia com Home.")
             .site("Site oficial")
             .build();
 }

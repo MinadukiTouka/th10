@@ -29,7 +29,7 @@
 
 ### 安装
 
-1. 安装 APK：`th10-1.0.2-android-apk.apk`（约 14 MB）。
+1. 安装 APK：`th10-1.5.0-android-apk.apk`（约 14 MB）。
 2. 自备正版 1.00a 的 `th10.dat` 与 `thbgm.dat`，用 **MT 管理器**（或其它能访问 `Android/data` 的文件管理器）
    放进应用的私有目录：
 
@@ -51,6 +51,14 @@ adb push th10.dat thbgm.dat /sdcard/Android/data/com.zun.th10/files/th10/
 
 - **触控**：任意位置拖动移动（模拟量位移、方向跟手、斜向不减速），按住即射击（松手后 180 ms 尾），
   第二根手指低速，菜单滑动 / 点按 / 双指返回
+- **移植菜单**：点按 `≡` 打开 TH08 风格的移植菜单（压暗画面 + 居中深色面板，游戏暂停）：
+  继续游戏 / 屏幕触屏按键 / 版本号；Esc、Back 逐级返回。圆 `Esc` 只发 Esc（不再长按）
+- **可选触屏按键（1.5.0）**：默认关闭，在「屏幕触屏按键…」页开总开关。动作为 `Z` 射击、`B` Bomb、
+  `Shift` 低速、**摇杆**（左下，拖动 8 向移动）、`Enter` 确认、`跳过` 对话；可逐个显示/隐藏、拖动位置、
+  调大小/透明度、恢复默认。默认布局显示 Z / B / Shift / 摇杆；编辑时选中 Z 的高光为浅草绿（其余粉色）
+- **两种操纵方案**：默认隔离——开触屏按键时只走按键/摇杆方案，拖动/双指/黑边手势停用；
+  触屏按键页可开「同时启用两种操纵方案」并用两套；此时若 Z 键显示，手势的自动射击停用
+  （拖动移动、双指低速、黑边 Bomb 仍有效）
 - **Bomb**：点优势手一侧的黑边（右手右侧 / 左手左侧）
 - **惯用手切换**：右手（Esc 左上 / Bomb 右侧）或左手（Esc 右上 / Bomb 左侧），启动器里切换
 - **启动器多语言**：设置页最上方常驻 **🌐 Language** 入口（固定英文，任何人一眼能认），
@@ -58,7 +66,7 @@ adb push th10.dat thbgm.dat /sdcard/Android/data/com.zun.th10/files/th10/
 - **官网**：启动界面最下方是移植站链接 <https://minadukitouka.github.io/touka-touhou-droid/>（点击打开）
 - **游戏内语言**：启动器里可选 日本語 / English / 简体中文。日文 `th10.dat` 是基底，
   英文与中文为差异包 `th10_en.dat` / `th10_zh.dat`（只含与基底不同的文件）；繁体数据不完整，1.4.1 起移除该选项
-- **Esc**：细「≡」与圆形「Esc」两个按钮都等同键盘 Esc，Back 键同 Esc；没有退出按钮，回桌面用 Home
+- **Esc**：圆「Esc」= 键盘 Esc，Back 键同 Esc；细「≡」= 移植菜单（Android MENU 键同）；没有退出按钮，回桌面用 Home
 - **字体内置**：公开包自带 `msgothic.ttc`，不依赖系统字体
 - **60 fps 固定节奏**：在 90 Hz / 120 Hz 屏幕上请求并锁定 60 Hz
 
@@ -70,7 +78,9 @@ adb push th10.dat thbgm.dat /sdcard/Android/data/com.zun.th10/files/th10/
 | 按住 | 射击 |
 | **第二根手指**按住 | 低速（Focus） |
 | 点**优势手一侧黑边** | 放 Bomb |
-| **≡** 或圆形 **Esc** | 暂停 / 返回 / 取消 |
+| **≡** | 移植菜单（暂停；继续游戏 / 屏幕触屏按键） |
+| 圆形 **Esc** / Back 键 | 暂停 / 返回 / 取消 |
+| 触屏按键（可选） | `Z` 射击、`B` Bomb、`Shift` 低速、摇杆移动、`Enter` 确认、`跳过` 对话 |
 | 菜单滑动 / 点按 / 双指点击 | 移动光标 / 确认 / 返回 |
 | 对话 | 点按推进，按住 0.5 秒跳过 |
 
@@ -79,9 +89,9 @@ adb push th10.dat thbgm.dat /sdcard/Android/data/com.zun.th10/files/th10/
 ### 构建
 
 - 原生层：`ndk-build`（SDL2 2.32.10 + FreeType 2.15.0 + 游戏 + host）→ `libmain.so`
-- 打包：Gradle 9.8.2 + AGP 9.4.1 + JDK 17，NDK r27b，minSdk 26 / target 36，arm64-v8a
-- 当前版本 [v1.4.1](https://github.com/MinadukiTouka/th10/releases/tag/v1.4.1)
-- 公开包只内置字体（约 14 MB）；另有内置全部数据的 `-full` 自用包（约 425 MB），不对外提供
+- 打包：Gradle 9.8.2 + AGP 9.4.1 + JDK 17，NDK r27b，minSdk 21 / target 36，arm64-v8a
+- 当前版本 [v1.5.0](https://github.com/MinadukiTouka/th10/releases/tag/v1.5.0)
+- 公开包只内置字体（约 14 MB）；另有内置全部数据的 `-full` 自用包（约 489 MB），不对外提供
 
 ### 性能与已知问题
 
@@ -113,6 +123,8 @@ adb push th10.dat thbgm.dat /sdcard/Android/data/com.zun.th10/files/th10/
 | `1.0.6b` | 顶点环形缓冲（实验，已回退） |
 | **`1.2.x`** | 启动器「游戏内语言」：日本語 / English / 简体中文（繁体数据不完整，1.4.1 移除）；英文与中文采用「日文基底 + 差异包」（`th10_en.dat` / `th10_zh.dat`） |
 | **`1.3.x`** | 启动界面多语言（跟随系统 / 中 / 日 / 英 / 俄 / 西 / 葡），🌐 语言切换置于最上方 |
+| **`1.4.x`** | minSdk 21（Android 5.0+）；修复语言差异包不生效（简中/英文显示日文），移除不完整的繁体选项；🌐 常驻入口与官网链接 |
+| **`1.5.0`** | TH08 风格移植菜单（点按 `≡` 打开）；TH15 触屏按键浮层（`Z` / `B` / `Shift` / 摇杆 / `Enter` / `跳过`，可编辑布局，选中 Z 浅草绿高光）；两种操纵方案默认隔离 + 「同时启用两种操纵方案」；both+Z 时禁用手势自动射击；`PointerHandles` 每面释放、文字与渲染优化 |
 
 ---
 
@@ -128,7 +140,7 @@ SDL2 + OpenGL ES 3, running directly on Android. Package name `com.zun.th10`, An
 
 ### Install
 
-1. Install `th10-1.0.2-android-apk.apk` (about 14 MB).
+1. Install `th10-1.5.0-android-apk.apk` (about 14 MB).
 2. Take `th10.dat` and `thbgm.dat` from your own copy of the 1.00a release and copy them into the app's
    private folder with **MT Manager** (or any file manager that can reach `Android/data`):
 
@@ -150,14 +162,24 @@ adb push th10.dat thbgm.dat /sdcard/Android/data/com.zun.th10/files/th10/
 
 - **Touch**: drag anywhere to move (analog, follows the finger, no diagonal slowdown), hold to shoot
   (180 ms tail after release), a second finger for focus, swipe / tap / two-finger-tap in menus
+- **Port menu**: tap `≡` to open the TH08-style port menu (dimmed frame + centered dark panel, game paused):
+  Resume game / On-screen touch buttons / version. Esc or Back step back. The round `Esc` only sends Escape
+- **Optional touch buttons (1.5.0)**: off by default; switch on in the port menu's On-screen touch buttons page.
+  Actions: `Z` Shot, `B` Bomb, `Shift` Focus, a **joystick** (bottom-left, 8-way drag to move), `Enter` Confirm,
+  `Skip` dialogue; each can be shown/hidden, dragged, resized, made translucent, reset. Default layout:
+  Z / B / Shift / joystick. While editing, the selected Z gets a light grass green highlight (others pink)
+- **Two control schemes**: isolated by default — with the touch buttons on, only the button/joystick scheme is
+  live and drag / two-finger / black-bar gestures are off. The touch page has "Use both control schemes
+  together" to run both; with both on and a visible Z, the gesture scheme's auto-shoot is off
+  (drag move, two-finger focus and black-bar Bomb still work)
 - **Bomb**: tap the black bar on your dominant-hand side (right for right-handed, left for left-handed)
 - **Handedness**: right-handed (Esc top-left, bomb on the right) or left-handed (Esc top-right, bomb on the
   left), switchable in the launcher
 - **In-game language**: the launcher picks Japanese / English / Simplified Chinese. `th10.dat` (Japanese)
   is the base archive; English and Chinese are diff packs (`th10_en.dat` / `th10_zh.dat`) holding only the
   files that differ from it. Traditional Chinese data is incomplete, so the option was dropped in 1.4.1
-- **Esc**: the thin `≡` button and the round `Esc` button both send Escape; Back key does the same.
-  There is no quit button — leave with Home
+- **Esc**: the round `Esc` sends Escape and Back does the same; the thin `≡` opens the port menu (Android
+  MENU key too). There is no quit button — leave with Home
 - **Multilingual launcher**: a permanent **🌐 Language** entry sits at the top of the settings page
   (always English, so anyone can find it) offering Follow system / 中文 / 日本語 / English / Русский /
   Español / Português, with each name in its own script
@@ -175,7 +197,9 @@ adb push th10.dat thbgm.dat /sdcard/Android/data/com.zun.th10/files/th10/
 | Hold | Shoot |
 | Second finger | Focus (slow) |
 | Tap the dominant-hand black bar | Bomb |
-| `≡` or round `Esc` | Pause / back / cancel |
+| `≡` | Port menu (pause; Resume game / On-screen touch buttons) |
+| Round `Esc` / Back key | Pause / back / cancel |
+| Touch buttons (optional) | `Z` Shot, `B` Bomb, `Shift` Focus, joystick move, `Enter` Confirm, `Skip` dialogue |
 | Menu: swipe / tap / two-finger tap | Move cursor / confirm / back |
 | Dialogue: tap / hold 0.5 s | Advance / skip |
 
@@ -184,10 +208,10 @@ Keyboard: arrows to move, `Z` shoot, `X` bomb, `Shift` focus, `Esc` pause.
 ### Build
 
 - Native: `ndk-build` (SDL2 2.32.10 + FreeType 2.15.0 + game + host) → `libmain.so`
-- Packaging: Gradle 9.8.2 + AGP 9.4.1 + JDK 17, NDK r27b, minSdk 26 / target 36, arm64-v8a
-- Current release: [v1.4.1](https://github.com/MinadukiTouka/th10/releases/tag/v1.4.1)
+- Packaging: Gradle 9.8.2 + AGP 9.4.1 + JDK 17, NDK r27b, minSdk 21 / target 36, arm64-v8a
+- Current release: [v1.5.0](https://github.com/MinadukiTouka/th10/releases/tag/v1.5.0)
 - The public build bundles only the font (about 14 MB); a private `-full` build with all data
-  (about 425 MB) is not distributed
+  (about 489 MB) is not distributed
 
 ### Performance and known issues
 
@@ -222,6 +246,8 @@ Runtime diagnostics live in `Android/data/com.zun.th10/files/th10-save/th10-andr
 | `1.0.6b` | Vertex ring buffer (experimental, reverted) |
 | **`1.2.x`** | In-game language switch; English and Chinese ship as diff packs over the Japanese base (`th10_en.dat` / `th10_zh.dat`) |
 | **`1.3.x`** | Multilingual launcher (Follow system / 中文 / 日本語 / English / Русский / Español / Português), 🌐 switch at the top |
+| **`1.4.x`** | minSdk 21 (Android 5.0+); fixed the language diff packs (Chinese/English showed Japanese), dropped incomplete Traditional Chinese; permanent 🌐 entry and official site link |
+| **`1.5.0`** | TH08-style port menu (tap `≡`); TH15 touch-button overlay (`Z` / `B` / `Shift` / joystick / `Enter` / `Skip`, editable layout, light-grass-green highlight on the selected Z); control schemes isolated by default with an opt-in "Use both control schemes together" (a visible Z then turns gesture auto-shoot off); per-stage `PointerHandles` release; text/renderer optimizations |
 
 ---
 
@@ -238,7 +264,7 @@ Android 5.0 以上（arm64-v8a、OpenGL ES 3.0 必須）に対応しています
 
 ### インストール
 
-1. `th10-1.0.2-android-apk.apk`（約 14 MB）をインストールします。
+1. `th10-1.5.0-android-apk.apk`（約 14 MB）をインストールします。
 2. 正規品 1.00a の `th10.dat` と `thbgm.dat` を用意し、**MT マネージャー**（`Android/data` にアクセスできる
    ファイルマネージャー）でアプリのプライベートフォルダへコピーします:
 
@@ -260,12 +286,22 @@ adb push th10.dat thbgm.dat /sdcard/Android/data/com.zun.th10/files/th10/
 
 - **タッチ操作**: 画面のどこでもドラッグで移動（アナログ・指に追従・斜めも減速しない）、押し続けで射撃
   （離してから 180 ms 継続）、2本目の指で低速、メニューはスワイプ / タップ / 2本指タップ
+- **移植メニュー**: `≡` をタップすると TH08 風の移植メニューが開きます（画面を暗くして中央にダークパネル、
+  ゲームは一時停止）。「ゲームに戻る」/「画面タッチボタン…」/ バージョン。Esc・戻るで一段ずつ戻る。
+  円形 `Esc` は Esc のみ（長押しなし）
+- **画面タッチボタン（1.5.0・任意）**: 既定はオフ。「画面タッチボタン…」で総スイッチを入れると使えます。
+  `Z` 射撃 / `B` ボム / `Shift` 低速 / **スティック**（左下・ドラッグで8方向移動）/ `Enter` 決定 / `スキップ`。
+  個別の表示切替・ドラッグ移動・サイズ・透明度・初期化に対応。既定の表示は Z / B / Shift / スティック。
+  編集中に選択した Z のハイライトは浅草色（他はピンク）
+- **2つの操作方式**: 既定では分離——画面タッチボタンをオンにするとボタン／スティック方式のみになり、
+  ドラッグ・2本指低速・黒帯ボムは無効。タッチボタン画面の「2つの操作方式を同時に使う」で併用できます。
+  併用時、Z が表示されているとジェスチャーの自動射撃は停止（ドラッグ移動・2本指低速・黒帯ボムは有効）
 - **ボム**: 利き手側の黒帯をタップ（右利きは右、左利きは左）
 - **利き手切り替え**: 右利き（Esc 左上・ボム右）／左利き（Esc 右上・ボム左）をランチャーで切り替え
 - **ゲーム内言語**: ランチャーで 日本語 / English / 簡体字 を選択。`th10.dat`（日本語）が基底で、
   英語と中国語は差分パック `th10_en.dat` / `th10_zh.dat`（基底と異なるファイルのみ収録）。
   繁体字データは不完全なため 1.4.1 で削除しました
-- **Esc**: 「≡」ボタンと円形の「Esc」ボタンはどちらも Esc と同じ。戻るキーも Esc。
+- **Esc**: 円形の「Esc」は Esc、戻るキーも Esc。細い「≡」は移植メニューを開きます（Android の MENU キーも同じ）。
   終了ボタンはありません（ホームで抜けます）
 - **ランチャーの多言語化**: 設定ページ最上部に **🌐 Language** を常設（常に英語表記なので誰でも見つけられます）。
   システムに従う / 中文 / 日本語 / English / Русский / Español / Português から選べます（各言語名はその言語で表記）
@@ -282,7 +318,9 @@ adb push th10.dat thbgm.dat /sdcard/Android/data/com.zun.th10/files/th10/
 | 押し続ける | 射撃 |
 | 2本目の指 | 低速（集中） |
 | 利き手側の黒帯をタップ | ボム |
-| `≡` または円形 `Esc` | ポーズ / 戻る / キャンセル |
+| `≡` | 移植メニュー（ポーズ；ゲームに戻る / 画面タッチボタン） |
+| 円形 `Esc` / 戻るキー | ポーズ / 戻る / キャンセル |
+| 画面タッチボタン（任意） | `Z` 射撃、`B` ボム、`Shift` 低速、スティック移動、`Enter` 決定、`スキップ` |
 | メニュー: スワイプ / タップ / 2本指タップ | カーソル / 決定 / 戻る |
 | 会話: タップ / 0.5 秒押し | 進める / スキップ |
 
@@ -291,9 +329,9 @@ adb push th10.dat thbgm.dat /sdcard/Android/data/com.zun.th10/files/th10/
 ### ビルド
 
 - ネイティブ層: `ndk-build`（SDL2 2.32.10 + FreeType 2.15.0 + ゲーム + host）→ `libmain.so`
-- パッケージング: Gradle 9.8.2 + AGP 9.4.1 + JDK 17、NDK r27b、minSdk 26 / target 36、arm64-v8a
-- 現行リリース: [v1.4.1](https://github.com/MinadukiTouka/th10/releases/tag/v1.4.1)
-- 公開版はフォントのみ同梱（約 14 MB）。全データを同梱した `-full` 版（約 425 MB）は配布していません
+- パッケージング: Gradle 9.8.2 + AGP 9.4.1 + JDK 17、NDK r27b、minSdk 21 / target 36、arm64-v8a
+- 現行リリース: [v1.5.0](https://github.com/MinadukiTouka/th10/releases/tag/v1.5.0)
+- 公開版はフォントのみ同梱（約 14 MB）。全データを同梱した `-full` 版（約 489 MB）は配布していません
 
 ### 性能と既知の問題
 
@@ -328,6 +366,8 @@ draw call が ~30 から ~110 に増えると 60 fps が 12–15 fps まで落�
 | `1.0.6b` | 頂点リングバッファ（実験、撤回） |
 | **`1.2.x`** | ゲーム内言語の切り替え。英語・中国語は日本語基底への差分パック（`th10_en.dat` / `th10_zh.dat`） |
 | **`1.3.x`** | ランチャーの多言語化（システムに従う / 中文 / 日本語 / English / Русский / Español / Português）、🌐 を最上部に配置 |
+| **`1.4.x`** | minSdk 21（Android 5.0+）；言語差分パックが効かない不具合（中国語・英語が日本語表示）を修正、不完全な繁体字を削除；🌐 常設入口と公式サイトリンク |
+| **`1.5.0`** | TH08 風の移植メニュー（`≡` をタップで開く）；TH15 の画面タッチボタン層（`Z` / `B` / `Shift` / スティック / `Enter` / `スキップ`、レイアウト編集可、選択中の Z は浅草色ハイライト）；操作方式は既定で分離＋「2つの操作方式を同時に使う」；両方有効かつ Z 表示時はジェスチャーの自動射撃を停止；`PointerHandles` のステージ毎解放、文字・描画の最適化 |
 
 ---
 
