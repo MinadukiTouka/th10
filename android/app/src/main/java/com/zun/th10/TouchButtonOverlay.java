@@ -34,6 +34,9 @@ final class TouchButtonOverlay extends View {
     private int selectedIndex = -1;
     private int dragPointer = -1;
     private float lastX, lastY;
+    // Joystick pointer and its offset from the stick centre (view pixels).
+    private int joyPointer = -1;
+    private float joyDx, joyDy;
 
     TouchButtonOverlay(Context context, TouchButtons buttons) {
         super(context);
@@ -54,6 +57,8 @@ final class TouchButtonOverlay extends View {
         boolean hadPointers = pointers.size() > 0;
         pointers.clear();
         dragPointer = -1;
+        joyPointer = -1;
+        joyDx = joyDy = 0f;
         editMode = editing;
         selectedIndex = -1;
         if (editMode) {
@@ -74,13 +79,35 @@ final class TouchButtonOverlay extends View {
         boolean hadPointers = pointers.size() > 0;
         pointers.clear();
         dragPointer = -1;
+        joyPointer = -1;
+        joyDx = joyDy = 0f;
         if (hadPointers && listener != null) listener.onTouchActionMask(0);
         invalidate();
     }
 
+    private void updateJoy(float x, float y) {
+        TouchButtons.Control c = buttons.control(TouchButtons.JOYSTICK);
+        joyDx = x - c.x * getWidth();
+        joyDy = y - c.y * getHeight();
+    }
+
     private int mask() {
         int value = 0;
-        for (int i = 0; i < pointers.size(); i++) value |= TouchButtons.ACTION_MASKS[pointers.valueAt(i)];
+        for (int i = 0; i < pointers.size(); i++) {
+            int index = pointers.valueAt(i);
+            if (index == TouchButtons.JOYSTICK) {
+                // Digital 8-way: the same four direction bits the arrow keys
+                // produce; the dead zone is 30% of the stick radius.
+                TouchButtons.Control c = buttons.control(index);
+                float dead = Math.max(radius(c) * 0.30f, 8f * density);
+                if (joyDx < -dead) value |= TouchButtons.JOYSTICK_BITS[2];
+                if (joyDx > dead) value |= TouchButtons.JOYSTICK_BITS[3];
+                if (joyDy < -dead) value |= TouchButtons.JOYSTICK_BITS[0];
+                if (joyDy > dead) value |= TouchButtons.JOYSTICK_BITS[1];
+            } else {
+                value |= TouchButtons.ACTION_MASKS[index];
+            }
+        }
         return value;
     }
 
@@ -126,6 +153,10 @@ final class TouchButtonOverlay extends View {
             int hit = hitControl(event.getX(pointerIndex), event.getY(pointerIndex), false);
             if (hit >= 0) {
                 pointers.put(pointerId, hit);
+                if (hit == TouchButtons.JOYSTICK) {
+                    joyPointer = pointerId;
+                    updateJoy(event.getX(pointerIndex), event.getY(pointerIndex));
+                }
                 publishMask();
                 invalidate();
                 return true;
@@ -138,11 +169,25 @@ final class TouchButtonOverlay extends View {
         if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP) {
             int old = pointers.indexOfKey(pointerId);
             if (old >= 0) pointers.removeAt(old);
+            if (pointerId == joyPointer) {
+                joyPointer = -1;
+                joyDx = joyDy = 0f;
+            }
             publishMask();
             invalidate();
             return old >= 0 || pointers.size() > 0;
         }
-        if (action == MotionEvent.ACTION_MOVE) return pointers.size() > 0;
+        if (action == MotionEvent.ACTION_MOVE) {
+            if (joyPointer >= 0) {
+                int idx = event.findPointerIndex(joyPointer);
+                if (idx >= 0) {
+                    updateJoy(event.getX(idx), event.getY(idx));
+                    publishMask();
+                    invalidate();
+                }
+            }
+            return pointers.size() > 0;
+        }
         if (action == MotionEvent.ACTION_CANCEL) {
             releaseTouches();
             return true;
@@ -202,7 +247,8 @@ final class TouchButtonOverlay extends View {
             if (editMode) {
                 alpha = c.visible ? Math.max(alpha, 140) : Math.max(72, Math.round(alpha * 0.42f));
             }
-            boolean pressed = !editMode && isPressed(i);
+            boolean joystick = i == TouchButtons.JOYSTICK;
+            boolean pressed = !editMode && !joystick && isPressed(i);
             int fillColor = pressed ? Color.rgb(255, 120, 160) : Color.rgb(24, 24, 32);
             fill.setColor(Color.argb(Math.round(alpha * (pressed ? 0.86f : 0.58f)),
                     Color.red(fillColor), Color.green(fillColor), Color.blue(fillColor)));
@@ -210,12 +256,38 @@ final class TouchButtonOverlay extends View {
             if (editMode && selectedIndex == i) {
                 stroke.setColor(Color.rgb(255, 120, 160));
                 stroke.setStrokeWidth(3f * density);
+            } else if (i == 0) {
+                // Shot (Z): light grass green border, as requested for TH10.
+                stroke.setColor(Color.argb(Math.max(alpha, 120), 168, 224, 99));
+                stroke.setStrokeWidth(1.5f * density);
             } else {
                 stroke.setColor(Color.argb(alpha, 255, 244, 220));
                 stroke.setStrokeWidth(1.5f * density);
             }
             canvas.drawCircle(cx, cy, r, stroke);
             String label = t.touchActions[i];
+            if (joystick) {
+                // The knob follows the drag (clamped to 0.55 r); the label sits
+                // in the knob so it moves with the stick.
+                float kx = cx, ky = cy;
+                if (!editMode && joyPointer >= 0) {
+                    float len = (float) Math.hypot(joyDx, joyDy);
+                    float max = r * 0.55f;
+                    if (len > max) { kx = cx + joyDx * max / len; ky = cy + joyDy * max / len; }
+                    else { kx = cx + joyDx; ky = cy + joyDy; }
+                }
+                float kr = r * 0.42f;
+                fill.setColor(Color.argb(Math.min(255, alpha + 40), 70, 84, 96));
+                canvas.drawCircle(kx, ky, kr, fill);
+                stroke.setColor(Color.argb(Math.min(255, alpha + 60), 255, 244, 220));
+                stroke.setStrokeWidth(1.2f * density);
+                canvas.drawCircle(kx, ky, kr, stroke);
+                text.setTextSize(Math.min(15f * density, kr * 0.72f));
+                text.setColor(Color.argb(Math.max(180, alpha), 255, 247, 230));
+                Paint.FontMetrics fm = text.getFontMetrics();
+                canvas.drawText(label, kx, ky - (fm.ascent + fm.descent) * 0.5f, text);
+                continue;
+            }
             text.setTextSize(Math.min(16f * density,
                     r * (label.length() > 6 ? 0.39f : label.length() > 4 ? 0.48f : 0.59f)));
             text.setColor(Color.argb(Math.max(180, alpha), 255, 247, 230));

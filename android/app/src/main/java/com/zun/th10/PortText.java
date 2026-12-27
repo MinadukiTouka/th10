@@ -62,8 +62,7 @@ final class PortText {
             "点选一个按键后拖动可改变位置；用下方按钮调整大小、透明度和显示状态。隐藏的按键会以淡轮廓显示，仍可选中编辑。",
             "缩小", "放大", "显示／隐藏", "更透明", "更清晰", "完成",
             "已选：%s · %d dp · %d%% · %s", "显示", "隐藏",
-            new String[]{"射击", "Bomb（灵击）", "低速（Focus）", "暂停／返回",
-                    "上", "下", "左", "右", "确认（Enter）", "跳过对话"});
+            new String[]{"Z", "B", "Shift", "摇杆", "Enter", "跳过对话"});
 
     private static final PortText EN = new PortText(
             "Port menu", "Resume game", "On-screen touch buttons…",
@@ -74,8 +73,7 @@ final class PortText {
             "Tap a button and drag to move it. The bar below changes its size, opacity and visibility. Hidden buttons remain as dim outlines and can still be selected.",
             "Smaller", "Larger", "Show / Hide", "Less opaque", "More opaque", "Done",
             "Selected: %s · %d dp · %d%% · %s", "Shown", "Hidden",
-            new String[]{"Shot", "Bomb", "Focus", "Pause",
-                    "Up", "Down", "Left", "Right", "Confirm", "Skip dialogue"});
+            new String[]{"Z", "B", "Shift", "Stick", "Enter", "Skip dialogue"});
 
     private static final PortText JA = new PortText(
             "移植版メニュー", "ゲームに戻る", "画面タッチボタン…",
@@ -86,8 +84,7 @@ final class PortText {
             "ボタンを選んでドラッグすると移動できます。下のボタンで大きさ・透明度・表示を調整します。非表示のボタンも薄い輪郭で表示され、選んで編集できます。",
             "小さく", "大きく", "表示／非表示", "薄くする", "濃くする", "完了",
             "選択：%s・%d dp・%d%%・%s", "表示", "非表示",
-            new String[]{"ショット", "ボム", "低速", "ポーズ",
-                    "上", "下", "左", "右", "決定", "スキップ"});
+            new String[]{"Z", "B", "Shift", "スティック", "Enter", "スキップ"});
 
     private static final PortText RU = new PortText(
             "Меню порта", "Продолжить игру", "Экранные сенсорные кнопки…",
@@ -98,8 +95,7 @@ final class PortText {
             "Коснитесь кнопки и перетащите её, чтобы изменить положение. Нижняя панель меняет размер, прозрачность и видимость. Скрытые кнопки остаются бледным контуром и доступны для выбора.",
             "Меньше", "Больше", "Показать / скрыть", "Прозрачнее", "Ярче", "Готово",
             "Выбрано: %s · %d dp · %d%% · %s", "Показана", "Скрыта",
-            new String[]{"Выстрел", "Бомба", "Фокус", "Пауза",
-                    "Вверх", "Вниз", "Влево", "Вправо", "Подтвердить", "Пропуск"});
+            new String[]{"Z", "B", "Shift", "Стик", "Enter", "Пропуск"});
 
     private static final PortText ES = new PortText(
             "Menú del port", "Reanudar juego", "Botones táctiles en pantalla…",
@@ -110,8 +106,7 @@ final class PortText {
             "Toca un botón y arrástralo para moverlo. La barra inferior ajusta su tamaño, opacidad y visibilidad. Los botones ocultos se ven como contornos tenues y se pueden seleccionar.",
             "Más pequeño", "Más grande", "Mostrar / ocultar", "Menos opaco", "Más opaco", "Listo",
             "Elegido: %s · %d dp · %d%% · %s", "Visible", "Oculto",
-            new String[]{"Disparo", "Bomba", "Enfoque", "Pausa",
-                    "Arriba", "Abajo", "Izquierda", "Derecha", "Confirmar", "Saltar diálogo"});
+            new String[]{"Z", "B", "Shift", "Stick", "Enter", "Saltar diálogo"});
 
     private static final PortText PT = new PortText(
             "Menu do port", "Continuar jogo", "Botões de toque na tela…",
@@ -122,8 +117,7 @@ final class PortText {
             "Toque em um botão e arraste para mover. A barra inferior ajusta tamanho, opacidade e visibilidade. Botões ocultos aparecem como contornos fracos e podem ser selecionados.",
             "Menor", "Maior", "Mostrar / ocultar", "Menos opaco", "Mais opaco", "Concluir",
             "Selecionado: %s · %d dp · %d%% · %s", "Visível", "Oculto",
-            new String[]{"Tiro", "Bomba", "Foco", "Pausa",
-                    "Cima", "Baixo", "Esquerda", "Direita", "Confirmar", "Pular diálogo"});
+            new String[]{"Z", "B", "Shift", "Stick", "Enter", "Pular diálogo"});
 
     /** Same resolution as the launcher: "auto" follows the system language. */
     static PortText forContext(Context ctx) {
