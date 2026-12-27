@@ -254,13 +254,12 @@ final class TouchButtonOverlay extends View {
                     Color.red(fillColor), Color.green(fillColor), Color.blue(fillColor)));
             canvas.drawCircle(cx, cy, r, fill);
             if (editMode && selectedIndex == i) {
-                stroke.setColor(Color.rgb(255, 120, 160));
+                // Selection marker: Shot (Z) is light grass green, every other
+                // control keeps the pink highlight.
+                stroke.setColor(i == 0 ? Color.rgb(168, 224, 99) : Color.rgb(255, 120, 160));
                 stroke.setStrokeWidth(3f * density);
-            } else if (i == 0) {
-                // Shot (Z): light grass green border, as requested for TH10.
-                stroke.setColor(Color.argb(Math.max(alpha, 120), 168, 224, 99));
-                stroke.setStrokeWidth(1.5f * density);
             } else {
+                // Normal border is the same cream for every control.
                 stroke.setColor(Color.argb(alpha, 255, 244, 220));
                 stroke.setStrokeWidth(1.5f * density);
             }
@@ -282,10 +281,7 @@ final class TouchButtonOverlay extends View {
                 stroke.setColor(Color.argb(Math.min(255, alpha + 60), 255, 244, 220));
                 stroke.setStrokeWidth(1.2f * density);
                 canvas.drawCircle(kx, ky, kr, stroke);
-                text.setTextSize(Math.min(15f * density, kr * 0.72f));
-                text.setColor(Color.argb(Math.max(180, alpha), 255, 247, 230));
-                Paint.FontMetrics fm = text.getFontMetrics();
-                canvas.drawText(label, kx, ky - (fm.ascent + fm.descent) * 0.5f, text);
+                // The joystick is drawn without text (the knob alone shows it).
                 continue;
             }
             text.setTextSize(Math.min(16f * density,
