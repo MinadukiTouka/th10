@@ -1,9 +1,10 @@
 package com.zun.th10;
 
-import android.app.AlertDialog;
-import android.content.DialogInterface;
 import android.content.SharedPreferences;
+import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -11,49 +12,74 @@ import android.os.Looper;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.KeyEvent;
-import android.view.MotionEvent;
 import android.view.Surface;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.widget.Button;
-import android.widget.CheckBox;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.RelativeLayout;
-import android.widget.SeekBar;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import org.libsdl.app.SDLActivity;
 
-import java.util.LinkedHashMap;
+import java.util.Locale;
 
 /**
- * The game surface: SDLActivity + the touch button overlay.
+ * SDL2 game surface with the TH15-style fixed overlay and TH08-style port menu.
+ * SDLActivity loads libmain.so and calls its SDL_main on the SDL thread; the
+ * game itself owns the 640x480 GLES3 renderer and all game logic.
  *
- * SDL2 drives everything else (window, GLES 3 context, audio, touch and key
- * events) on its own thread, which runs libmain.so -> SDL_main(). The buttons are
- * plain Android views on top of SDL's SurfaceView, because drawing UI in the
- * ported renderer would mean adding a whole 2D path to it.
+ * "≡" and round "Esc" both sit in the dominant hand's corner, exactly like the
+ * TH15 Android port: the raw ≡ menu key opens the paused port menu on a tap,
+ * the round Esc only sends Escape/Back (long press has no special meaning).
+ * Touch shoot/focus and the dominant-hand black-bar Bomb are handled in
+ * android-host/AndroidMain.cpp. The optional on-screen touch buttons (TH15's
+ * TouchButtonOverlay) start hidden and are enabled from the port menu's touch
+ * page; their layout lives in TouchButtons (SharedPreferences "port").
  *
- *   "≡" / round "Esc"   tap = Escape; long press (600 ms) = port menu
- *   "Bomb" / "Focus" / "Shot"  optional buttons, hidden until enabled in the
- *                       touch layout editor
- *
- * The port menu pauses the game (nativeSetPaused) and offers Resume and the
- * touch layout editor: buttons can be dragged, resized, made translucent and
- * shown/hidden, per handedness (TH08 port's editor, adapted to this overlay).
- * The layout is stored in the "port" SharedPreferences as
- * "id,x,y,size,alpha,visible;..." (x/y are screen fractions, size is dp).
- *
- * There is no quit button on purpose: leaving the game is Home, and the pause
- * menu has "return to title".
+ * The port menu is the TH08 portmenu look (egui dark visuals) rebuilt from
+ * Android views, as in TH15's GameActivity: dim scrim, centered dark popup,
+ * heading, weak "paused", Resume, the touch page and a weak footer.
  */
 public class GameActivity extends SDLActivity {
+    private static final int MENU_PAGE_MAIN = 0, MENU_PAGE_TOUCH = 1;
+    // Exact egui 0.37 Visuals::dark() values used by TH08 portmenu.rs.
+    private static final int EGUI_WINDOW = 0xFF1B1B1B;   // Color32::from_gray(27)
+    private static final int EGUI_BORDER = 0xFF3C3C3C;   // window_stroke gray(60)
+    private static final int EGUI_TEXT = 0xFF8C8C8C;     // noninteractive.fg gray(140)
+    private static final int EGUI_WEAK = 0xFF545454;     // text * weak_text_alpha 0.6
+    private static final int EGUI_STRONG = 0xFFFFFFFF;   // active.fg
+    private static final int EGUI_BUTTON = 0xFF323232;   // inactive.weak_bg_fill gray(50)
+    private static final int EGUI_BUTTON_HOVER = 0xFF404040; // hovered.weak_bg_fill gray(64)
+    private static final int EGUI_BUTTON_ACTIVE = 0xFF282828; // active.weak_bg_fill gray(40)
+    private static final int EGUI_BUTTON_TEXT = 0xFFD7D7D7; // inactive.fg gray(215)
+    private static final int EGUI_BUTTON_HOVER_TEXT = 0xFFF5F5F5; // hovered.fg gray(245)
+    private static final int EGUI_BUTTON_STROKE = 0xFF969696; // hovered.bg_stroke gray(150)
+
+    private static final String PREFS = "port";
+    private static final String KEY_LEFT_HANDED = "left_handed";
+    private static final String KEY_CHEAT_MOVE = "cheat_move";
+    private static final String KEY_LANGUAGE = "language";
+    private static final String[] LANGUAGE_IDS = {"ja", "en", "chs"};
+
+    private LinearLayout overlay;
+    private TouchButtons touchButtons;
+    private TouchButtonOverlay touchOverlay;
+    private boolean touchEditing;
+    private LinearLayout touchEditPanel;
+    private TextView touchEditStatus;
+    private View portMenuView;
+    private int portMenuPage = MENU_PAGE_MAIN;
+    private boolean portMenuActive;
+
     /** Called from Java: queue an Escape key press for the game. */
     private static native void nativeTapEsc();
 
-    /** 1 = left-handed: the bomb bar and the default layout move to the left side. */
+    /** 1 = left-handed: the bomb bar and the overlay move to the left side. */
     private static native void nativeSetHandedness(int leftHanded);
 
     /** Uncapped touch movement: the drag is handed to the player 1:1. */
@@ -65,102 +91,12 @@ public class GameActivity extends SDLActivity {
     /** Pause the native game clock and audio while the port menu / editor is open. */
     private static native void nativeSetPaused(boolean paused);
 
-    /** On-screen buttons: 0 = hold Shot, 1 = hold Focus. */
-    private static native void nativeSetHeld(int action, boolean down);
-
-    /** On-screen Bomb button: one Bomb press. */
-    private static native void nativeTapBomb();
-
-    private static final String PREFS = "port";
-    private static final String KEY_LEFT_HANDED = "left_handed";
-    private static final String KEY_CHEAT_MOVE = "cheat_move";
-    private static final String KEY_LANGUAGE = "language";
-    private static final String KEY_TOUCH_LAYOUT = "touch_layout";
-    private static final String KEY_TOUCH_LAYOUT_LEFT = "touch_layout_left";
-    private static final String[] LANGUAGE_IDS = {"ja", "en", "chs"};
-
-    /** Long press on the touch Esc / ≡ buttons opens the port menu (TH08: 600 ms). */
-    private static final int LONG_PRESS_MS = 600;
-
-    // Touch controls, in the order of CTL_IDS. Each entry: x, y (fraction of the
-    // screen), diameter in dp, opacity, visible (1/0). Defaults keep the old
-    // two-button corner overlay and hide the optional buttons; the Bomb/Focus/
-    // Shot defaults sit on the right for right-handed players and are mirrored
-    // for left-handed ones.
-    private static final String[] CTL_IDS = {"glyph", "esc", "bomb", "focus", "shot"};
-    private static final float[][] CTL_DEFAULT = {
-            {0.035f, 0.072f, 40f, 0.55f, 1f},
-            {0.106f, 0.094f, 56f, 0.85f, 1f},
-            {0.935f, 0.72f, 52f, 0.55f, 0f},
-            {0.865f, 0.88f, 52f, 0.55f, 0f},
-            {0.935f, 0.50f, 56f, 0.55f, 0f},
-    };
-    private static final float CTL_MIN_DP = 30f, CTL_MAX_DP = 100f;
-
-    private final Handler mainHandler = new Handler(Looper.getMainLooper());
-    private FrameLayout touchLayer;
-    private final LinkedHashMap<String, Button> touchButtons = new LinkedHashMap<>();
-    private final float[][] layout = new float[CTL_IDS.length][5];
-    private boolean loadedLeftHanded;
-
-    // Port menu (pauses the game) and touch layout editor.
-    private boolean menuOpen = false;
-    private AlertDialog portMenu;
-    private boolean editingLayout = false;
-    private String selectedCtl = null;
-    private LinearLayout editorPanel;
-    private TextView editorHint, editorName;
-    private LinearLayout editorDetail;
-    private CheckBox editorShow;
-    private SeekBar editorSize, editorOpacity;
-    private boolean fillingPanel = false;
+    /** Optional on-screen touch buttons: TH15 action mask -> TH10 virtual keys. */
+    private static native void nativeSetOverlayActions(int mask);
 
     private static void tapEsc() {
         try {
             nativeTapEsc();
-        } catch (Throwable ignored) {
-        }
-    }
-
-    private static void pushHandedness(boolean leftHanded) {
-        try {
-            nativeSetHandedness(leftHanded ? 1 : 0);
-        } catch (Throwable ignored) {
-        }
-    }
-
-    private boolean isLeftHanded() {
-        SharedPreferences p = getSharedPreferences(PREFS, MODE_PRIVATE);
-        return p.getBoolean(KEY_LEFT_HANDED, false);
-    }
-
-    private static void pushCheatMove(boolean on) {
-        try {
-            nativeSetCheatMove(on);
-        } catch (Throwable ignored) {
-        }
-    }
-
-    private boolean isCheatMove() {
-        SharedPreferences p = getSharedPreferences(PREFS, MODE_PRIVATE);
-        return p.getBoolean(KEY_CHEAT_MOVE, false);
-    }
-
-    private int languageIndex() {
-        String id = getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_LANGUAGE, "ja");
-        for (int i = 0; i < LANGUAGE_IDS.length; i++) {
-            if (LANGUAGE_IDS[i].equals(id)) return i;
-        }
-        return 0;
-    }
-
-    private int languageIndexFromPrefs() {
-        return languageIndex();
-    }
-
-    private static void pushLanguage(int language) {
-        try {
-            nativeSetLanguage(language);
         } catch (Throwable ignored) {
         }
     }
@@ -172,16 +108,48 @@ public class GameActivity extends SDLActivity {
         }
     }
 
-    private static void setHeld(int action, boolean down) {
+    private boolean isLeftHanded() {
+        SharedPreferences p = getSharedPreferences(PREFS, MODE_PRIVATE);
+        return p.getBoolean(KEY_LEFT_HANDED, false);
+    }
+
+    private boolean isCheatMove() {
+        SharedPreferences p = getSharedPreferences(PREFS, MODE_PRIVATE);
+        return p.getBoolean(KEY_CHEAT_MOVE, false);
+    }
+
+    private void pushHandedness() {
         try {
-            nativeSetHeld(action, down);
+            nativeSetHandedness(isLeftHanded() ? 1 : 0);
         } catch (Throwable ignored) {
         }
     }
 
-    private static void tapBomb() {
+    private void pushCheatMove() {
         try {
-            nativeTapBomb();
+            nativeSetCheatMove(isCheatMove());
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void pushOverlayMask(int mask) {
+        try {
+            nativeSetOverlayActions(mask);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private int languageIndexFromPrefs() {
+        String id = getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_LANGUAGE, "ja");
+        for (int i = 0; i < LANGUAGE_IDS.length; i++) {
+            if (LANGUAGE_IDS[i].equals(id)) return i;
+        }
+        return 0;
+    }
+
+    private void pushLanguage(int language) {
+        try {
+            nativeSetLanguage(language);
         } catch (Throwable ignored) {
         }
     }
@@ -193,6 +161,7 @@ public class GameActivity extends SDLActivity {
         // surface (and therefore SDL's main thread) comes up.
         pushLanguage(languageIndexFromPrefs());
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        touchButtons = new TouchButtons(this);
         addOverlay();
         requestDisplayRefreshRate();
     }
@@ -201,35 +170,580 @@ public class GameActivity extends SDLActivity {
     protected void onResume() {
         super.onResume();
         // The launcher can change these while the game task is alive.
-        pushHandedness(isLeftHanded());
-        pushCheatMove(isCheatMove());
+        pushHandedness();
+        pushCheatMove();
         pushLanguage(languageIndexFromPrefs());
-        boolean left = isLeftHanded();
-        if (touchLayer != null) {
-            if (left != loadedLeftHanded && !editingLayout && !menuOpen) {
-                loadedLeftHanded = left;
-                loadLayout();
-            }
-            refreshLabels();
-            applyLayout();
-        }
+        if (touchButtons != null) touchButtons.reload();
+        placeOverlay();
+        syncTouchOverlay();
         requestDisplayRefreshRate();
     }
 
+    @Override
+    public void onBackPressed() {
+        if (touchEditing) {
+            finishTouchLayoutEdit();
+            return;
+        }
+        if (portMenuActive) {
+            handlePortMenuBack();
+            return;
+        }
+        tapEsc();
+    }
+
+    @Override
+    protected void onPause() {
+        closePortMenu();
+        super.onPause();
+    }
+
     /**
-     * Ask the panel to run at 60 Hz. Mountain of Faith's logic is a 60 Hz frame
-     * clock; on a 90/120 Hz panel the loop can only present each game frame once
-     * per display refresh, which either wastes frames or (with a naive loop) runs
-     * the game fast. Asking for a fixed 60 Hz source matches the PC original and
-     * the TH08 port's behaviour.
+     * Physical keys are captured before SDL sees them. Esc is only Esc (no
+     * long-press menu). Only the dedicated Menu key opens the port menu: here
+     * Android KEYCODE_MENU, and the on-screen ≡ button directly.
+     */
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        final int code = event.getKeyCode();
+        final int action = event.getAction();
+        if (code == KeyEvent.KEYCODE_MENU) {
+            if (action == KeyEvent.ACTION_UP) {
+                if (portMenuActive) handlePortMenuBack();
+                else openPortMenu();
+            }
+            return true;
+        }
+        if (portMenuActive) {
+            if (code == KeyEvent.KEYCODE_ESCAPE || code == KeyEvent.KEYCODE_BACK) {
+                if (action == KeyEvent.ACTION_UP) handlePortMenuBack();
+                return true;
+            }
+            return super.dispatchKeyEvent(event);
+        }
+        if (code == KeyEvent.KEYCODE_ESCAPE) {
+            if (action == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) tapEsc();
+            return true;
+        }
+        if (code == KeyEvent.KEYCODE_BACK) {
+            if (action == KeyEvent.ACTION_UP) tapEsc();
+            return true;
+        }
+        return super.dispatchKeyEvent(event);
+    }
+
+    private PortText menuText() {
+        return PortText.forContext(this);
+    }
+
+    private void setPortMenuActive(boolean active) {
+        if (portMenuActive == active) return;
+        portMenuActive = active;
+        if (active) {
+            releaseTouchState();
+            if (overlay != null) overlay.setVisibility(View.GONE);
+        } else {
+            if (touchEditing && touchButtons != null) touchButtons.save();
+            touchEditing = false;
+            if (touchOverlay != null) touchOverlay.setEditMode(false);
+            removeTouchEditorPanel();
+            releaseTouchState();
+            if (overlay != null) overlay.setVisibility(View.VISIBLE);
+        }
+        syncTouchOverlay();
+        setPaused(active);
+    }
+
+    /** Hide the optional touch overlay in menus, unless it is the live layout editor. */
+    private void syncTouchOverlay() {
+        if (touchOverlay == null) return;
+        touchOverlay.setEditMode(touchEditing && portMenuActive);
+        boolean visible = (touchEditing && portMenuActive)
+                || (!portMenuActive && touchButtons != null && touchButtons.isEnabled());
+        touchOverlay.setVisibility(visible ? View.VISIBLE : View.GONE);
+        if (!visible) touchOverlay.releaseTouches();
+        touchOverlay.invalidate();
+    }
+
+    private void releaseTouchState() {
+        if (touchOverlay != null) touchOverlay.releaseTouches();
+        pushOverlayMask(0);
+    }
+
+    private void removePortMenuView() {
+        if (portMenuView == null) return;
+        ViewGroup parent = (ViewGroup) portMenuView.getParent();
+        if (parent != null) parent.removeView(portMenuView);
+        portMenuView = null;
+    }
+
+    private float eguiScale() {
+        android.util.DisplayMetrics m = getResources().getDisplayMetrics();
+        return Math.max(0.5f, Math.min(m.widthPixels / 640f, m.heightPixels / 480f));
+    }
+
+    private int eguiPx(float points) { return Math.round(points * eguiScale()); }
+
+    /**
+     * egui 0.37 DefaultStyle for an enabled button: inactive weak_bg_fill
+     * gray(50), hovered gray(64)+stroke gray(150), active gray(40)+white 1pt
+     * stroke, radius 6pt. "Strong" only changes the text to white.
+     */
+    private Drawable menuButtonBackground() {
+        float radius = 6f * eguiScale();
+        GradientDrawable normal = new GradientDrawable();
+        normal.setColor(EGUI_BUTTON);
+        normal.setCornerRadius(radius);
+        normal.setStroke(0, 0x00000000);
+        GradientDrawable hover = new GradientDrawable();
+        hover.setColor(EGUI_BUTTON_HOVER);
+        hover.setCornerRadius(radius);
+        hover.setStroke(Math.max(1, eguiPx(1f)), EGUI_BUTTON_STROKE);
+        GradientDrawable active = new GradientDrawable();
+        active.setColor(EGUI_BUTTON_ACTIVE);
+        active.setCornerRadius(radius);
+        active.setStroke(Math.max(1, eguiPx(1f)), EGUI_STRONG);
+        StateListDrawable states = new StateListDrawable();
+        states.addState(new int[]{android.R.attr.state_pressed}, active);
+        states.addState(new int[]{android.R.attr.state_focused}, hover);
+        states.addState(new int[]{}, normal);
+        return states;
+    }
+
+    /** egui Label at a source-level point size, in its normal gray-140 text color. */
+    private void addMenuLabel(LinearLayout panel, String value, float points, int color,
+                              int gravity, float topPoints) {
+        TextView label = new TextView(this);
+        label.setText(value);
+        label.setTextSize(TypedValue.COMPLEX_UNIT_PX, points * eguiScale());
+        label.setTextColor(color);
+        label.setGravity(gravity);
+        label.setIncludeFontPadding(false);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = eguiPx(topPoints);
+        panel.addView(label, lp);
+    }
+
+    /** egui::Button: content-sized, 13pt text, 8x2pt padding, minimum 20pt high. */
+    private Button addMenuButton(LinearLayout panel, String label, boolean strong, Runnable action) {
+        Button button = new Button(this);
+        button.setText(label);
+        button.setAllCaps(false);
+        button.setTextSize(TypedValue.COMPLEX_UNIT_PX, 13f * eguiScale());
+        button.setTextColor(new android.content.res.ColorStateList(
+                new int[][]{ {android.R.attr.state_pressed}, {android.R.attr.state_focused}, {} },
+                new int[]{EGUI_STRONG, EGUI_BUTTON_HOVER_TEXT, strong ? EGUI_STRONG : EGUI_BUTTON_TEXT}));
+        button.setTypeface(Typeface.DEFAULT);
+        button.setGravity(Gravity.CENTER);
+        button.setIncludeFontPadding(false);
+        button.setPadding(eguiPx(8f), eguiPx(2f), eguiPx(8f), eguiPx(2f));
+        button.setMinWidth(0);
+        button.setMinimumWidth(0);
+        button.setMinHeight(eguiPx(20f));
+        button.setMinimumHeight(eguiPx(20f));
+        button.setElevation(0f);
+        button.setBackground(menuButtonBackground());
+        button.setOnClickListener(v -> action.run());
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        button.setLayoutParams(lp);
+        panel.addView(button);
+        return button;
+    }
+
+    private void addMenuSpacer(LinearLayout panel, float points) {
+        View spacer = new View(this);
+        panel.addView(spacer, new LinearLayout.LayoutParams(1, eguiPx(points)));
+    }
+
+    /**
+     * TH08 portmenu.rs builds an egui::Area anchored CENTER_CENTER on a black
+     * alpha-150 dim, containing Frame::popup + inner_margin(16), then
+     * ui.vertical_centered. Same structure as TH15's Android rebuild.
+     */
+    private void showPortMenuPage(int page) {
+        portMenuPage = page;
+        removePortMenuView();
+        final PortText t = menuText();
+        final float scale = eguiScale();
+        FrameLayout scrim = new FrameLayout(this);
+        scrim.setBackgroundColor(0x96000000); // Color32::from_black_alpha(150)
+        scrim.setClickable(true);
+        scrim.setOnClickListener(v -> { });
+        ScrollView scroll = new ScrollView(this);
+        scroll.setVerticalScrollBarEnabled(false);
+        scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setGravity(Gravity.CENTER_HORIZONTAL);
+        panel.setPadding(eguiPx(16f), eguiPx(16f), eguiPx(16f), eguiPx(16f));
+        GradientDrawable background = new GradientDrawable();
+        background.setColor(EGUI_WINDOW);
+        background.setCornerRadius(6f * scale);
+        background.setStroke(Math.max(1, eguiPx(1f)), EGUI_BORDER);
+        panel.setBackground(background);
+        panel.setElevation(eguiPx(8f));
+        scroll.setClipChildren(false);
+        scroll.addView(panel, new ScrollView.LayoutParams(
+                ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT));
+        float logicalWidth = page == MENU_PAGE_MAIN ? 210f : 310f;
+        int panelWidth = Math.min(Math.round(logicalWidth * scale),
+                getResources().getDisplayMetrics().widthPixels - eguiPx(16f));
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                panelWidth, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
+        scrim.addView(scroll, lp);
+
+        if (page == MENU_PAGE_MAIN) populateMainMenu(panel, t);
+        else populateTouchMenu(panel, t);
+
+        portMenuView = scrim;
+        mLayout.addView(scrim, new RelativeLayout.LayoutParams(
+                RelativeLayout.LayoutParams.MATCH_PARENT, RelativeLayout.LayoutParams.MATCH_PARENT));
+        scrim.bringToFront();
+    }
+
+    private void populateMainMenu(LinearLayout panel, PortText t) {
+        // TH08 menu_ui: heading / add_space4 / weak paused / add_space12 /
+        // strong "  resume  " / add_space4 / feature button(s) / add_space4 /
+        // small weak key-back hint / small weak version line.
+        addMenuLabel(panel, t.portMenuTitle, 18f, EGUI_TEXT, Gravity.CENTER, 0f);
+        addMenuSpacer(panel, 4f);
+        addMenuLabel(panel, t.portPaused, 13f, EGUI_WEAK, Gravity.CENTER, 0f);
+        addMenuSpacer(panel, 12f);
+        addMenuButton(panel, "  " + t.resumeGame + "  ", true, this::closePortMenu);
+        addMenuSpacer(panel, 4f);
+        addMenuButton(panel, t.touchMenu, false, this::showTouchSettingsDialog);
+        addMenuSpacer(panel, 4f);
+        addMenuLabel(panel, t.portFooter, 9f, EGUI_WEAK, Gravity.CENTER, 0f);
+        addMenuSpacer(panel, 8f);
+        addMenuLabel(panel, "v" + BuildConfig.VERSION_NAME + " (release)", 9f, EGUI_WEAK, Gravity.CENTER, 0f);
+    }
+
+    private void populateTouchMenu(LinearLayout panel, PortText t) {
+        final boolean on = touchButtons.isEnabled();
+        addMenuLabel(panel, t.touchTitle, 18f, EGUI_TEXT, Gravity.CENTER, 0f);
+        addMenuSpacer(panel, 4f);
+        addMenuLabel(panel, t.touchHelp, 13f, EGUI_TEXT, Gravity.CENTER, 0f);
+        addMenuSpacer(panel, 12f);
+        addMenuButton(panel, t.touchTitle + ": " + (on ? t.touchEnabled : t.touchDisabled), on,
+                () -> {
+                    touchButtons.setEnabled(!on);
+                    touchButtons.save();
+                    syncTouchOverlay();
+                    showTouchSettingsDialog();
+                });
+        addMenuSpacer(panel, 4f);
+        addMenuButton(panel, t.touchEdit, false, this::beginTouchLayoutEdit);
+        addMenuSpacer(panel, 4f);
+        addMenuButton(panel, t.touchReset, false, () -> {
+            touchButtons.resetLayout();
+            touchButtons.save();
+            syncTouchOverlay();
+            showTouchSettingsDialog();
+        });
+        addMenuSpacer(panel, 12f);
+        for (int i = 0; i < TouchButtons.COUNT; i++) {
+            final int index = i;
+            String state = touchButtons.control(i).visible ? t.touchShown : t.touchHidden;
+            addMenuButton(panel, t.touchActions[i] + "  ·  " + state, false,
+                    () -> {
+                        touchButtons.toggleVisible(index);
+                        touchButtons.save();
+                        syncTouchOverlay();
+                        showTouchSettingsDialog();
+                    });
+            addMenuSpacer(panel, 3f);
+        }
+        addMenuSpacer(panel, 7f);
+        addMenuButton(panel, t.menuBack, false, this::showPortMainMenu);
+        addMenuSpacer(panel, 4f);
+        addMenuLabel(panel, t.portFooter, 9f, EGUI_WEAK, Gravity.CENTER, 0f);
+    }
+
+    private void handlePortMenuBack() {
+        if (touchEditing) {
+            finishTouchLayoutEdit();
+            return;
+        }
+        if (portMenuPage != MENU_PAGE_MAIN) {
+            showPortMainMenu();
+            return;
+        }
+        closePortMenu();
+    }
+
+    /** TH08-style suspended overlay: native host stops stepping while Java owns this menu. */
+    private void openPortMenu() {
+        if (portMenuActive || isFinishing()) return;
+        setPortMenuActive(true);
+        showPortMainMenu();
+    }
+
+    private void showPortMainMenu() { showPortMenuPage(MENU_PAGE_MAIN); }
+    private void showTouchSettingsDialog() { showPortMenuPage(MENU_PAGE_TOUCH); }
+
+    private void closePortMenu() {
+        if (touchEditing && touchButtons != null) touchButtons.save();
+        touchEditing = false;
+        if (touchOverlay != null) touchOverlay.setEditMode(false);
+        removeTouchEditorPanel();
+        removePortMenuView();
+        setPortMenuActive(false);
+        syncTouchOverlay();
+    }
+
+    private void beginTouchLayoutEdit() {
+        if (touchEditing) return;
+        removePortMenuView();
+        touchEditing = true;
+        showTouchEditorPanel();
+        syncTouchOverlay();
+        updateTouchEditorStatus();
+    }
+
+    private void finishTouchLayoutEdit() {
+        if (!touchEditing) return;
+        touchEditing = false;
+        touchButtons.save();
+        if (touchOverlay != null) touchOverlay.setEditMode(false);
+        removeTouchEditorPanel();
+        syncTouchOverlay();
+        showTouchSettingsDialog();
+    }
+
+    /** Top floating editor toolbar. It never sends input bits; only edits layout. */
+    private void showTouchEditorPanel() {
+        if (touchEditPanel != null) return;
+        final PortText t = menuText();
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setGravity(Gravity.CENTER_HORIZONTAL);
+        panel.setPadding(eguiPx(8f), eguiPx(6f), eguiPx(8f), eguiPx(8f));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(EGUI_WINDOW);
+        bg.setCornerRadius(6f * eguiScale());
+        bg.setStroke(Math.max(1, eguiPx(1f)), EGUI_BORDER);
+        panel.setBackground(bg);
+        panel.setElevation(eguiPx(8f));
+        touchEditStatus = new TextView(this);
+        touchEditStatus.setTextColor(EGUI_TEXT);
+        touchEditStatus.setTextSize(TypedValue.COMPLEX_UNIT_PX, 13f * eguiScale());
+        touchEditStatus.setGravity(Gravity.CENTER);
+        touchEditStatus.setIncludeFontPadding(false);
+        touchEditStatus.setPadding(eguiPx(4f), 0, eguiPx(4f), 0);
+        panel.addView(touchEditStatus, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        TextView help = new TextView(this);
+        help.setText(t.touchHint);
+        help.setTextColor(EGUI_TEXT);
+        help.setTextSize(TypedValue.COMPLEX_UNIT_PX, 13f * eguiScale());
+        help.setGravity(Gravity.CENTER);
+        help.setIncludeFontPadding(false);
+        help.setPadding(eguiPx(6f), eguiPx(4f), eguiPx(6f), eguiPx(4f));
+        help.setMaxWidth(eguiPx(320f));
+        panel.addView(help, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        LinearLayout tools = new LinearLayout(this);
+        tools.setOrientation(LinearLayout.HORIZONTAL);
+        tools.setGravity(Gravity.CENTER);
+        tools.addView(editorButton(t.touchSmaller, () -> adjustTouchButton(0)));
+        tools.addView(editorButton(t.touchLarger, () -> adjustTouchButton(1)));
+        tools.addView(editorButton(t.touchToggle, () -> adjustTouchButton(2)));
+        tools.addView(editorButton(t.touchLessOpaque, () -> adjustTouchButton(3)));
+        tools.addView(editorButton(t.touchMoreOpaque, () -> adjustTouchButton(4)));
+        tools.addView(editorButton(t.touchDone, this::finishTouchLayoutEdit));
+        panel.addView(tools, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        RelativeLayout.LayoutParams params = new RelativeLayout.LayoutParams(
+                RelativeLayout.LayoutParams.WRAP_CONTENT, RelativeLayout.LayoutParams.WRAP_CONTENT);
+        params.addRule(RelativeLayout.ALIGN_PARENT_TOP);
+        params.addRule(RelativeLayout.CENTER_HORIZONTAL);
+        params.setMargins(eguiPx(8f), eguiPx(8f), eguiPx(8f), eguiPx(8f));
+        mLayout.addView(panel, params);
+        panel.bringToFront();
+        touchEditPanel = panel;
+    }
+
+    private Button editorButton(String label, Runnable action) {
+        Button b = new Button(this);
+        b.setText(label);
+        b.setAllCaps(false);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_PX, 13f * eguiScale());
+        b.setTextColor(EGUI_BUTTON_TEXT);
+        b.setTypeface(Typeface.DEFAULT);
+        b.setIncludeFontPadding(false);
+        b.setPadding(eguiPx(8f), eguiPx(2f), eguiPx(8f), eguiPx(2f));
+        b.setMinWidth(0);
+        b.setMinimumWidth(0);
+        b.setMinHeight(eguiPx(20f));
+        b.setMinimumHeight(eguiPx(20f));
+        b.setElevation(0f);
+        b.setBackground(menuButtonBackground());
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(eguiPx(4f), eguiPx(1f), eguiPx(4f), eguiPx(1f));
+        b.setLayoutParams(lp);
+        b.setOnClickListener(v -> action.run());
+        return b;
+    }
+
+    private void adjustTouchButton(int operation) {
+        int index = touchOverlay == null ? -1 : touchOverlay.selectedIndex();
+        if (index < 0 || index >= TouchButtons.COUNT) return;
+        int width = touchOverlay.getWidth(), height = touchOverlay.getHeight();
+        float density = getResources().getDisplayMetrics().density;
+        switch (operation) {
+            case 0: touchButtons.resizeBy(index, -TouchButtons.SIZE_STEP_DP, density, width, height); break;
+            case 1: touchButtons.resizeBy(index, TouchButtons.SIZE_STEP_DP, density, width, height); break;
+            case 2: touchButtons.toggleVisible(index); break;
+            case 3: touchButtons.opacityBy(index, -TouchButtons.OPACITY_STEP); break;
+            case 4: touchButtons.opacityBy(index, TouchButtons.OPACITY_STEP); break;
+            default: return;
+        }
+        touchButtons.save();
+        touchOverlay.invalidate();
+        updateTouchEditorStatus();
+    }
+
+    private void updateTouchEditorStatus() {
+        if (touchEditStatus == null || touchOverlay == null) return;
+        final PortText t = menuText();
+        int index = touchOverlay.selectedIndex();
+        if (index < 0 || index >= TouchButtons.COUNT) {
+            touchEditStatus.setText(t.touchHint);
+            return;
+        }
+        TouchButtons.Control c = touchButtons.control(index);
+        touchEditStatus.setText(String.format(Locale.ROOT, t.touchSelectedFormat,
+                t.touchActions[index], Math.round(c.diameterDp), Math.round(c.opacity * 100f),
+                c.visible ? t.touchShown : t.touchHidden));
+    }
+
+    private void removeTouchEditorPanel() {
+        if (touchEditPanel == null) return;
+        ViewGroup parent = (ViewGroup) touchEditPanel.getParent();
+        if (parent != null) parent.removeView(touchEditPanel);
+        touchEditPanel = null;
+        touchEditStatus = null;
+    }
+
+    // -------------------------------------------------------------- overlay
+
+    private void addOverlay() {
+        if (mLayout == null) return;
+        touchOverlay = new TouchButtonOverlay(this, touchButtons);
+        touchOverlay.setListener(new TouchButtonOverlay.Listener() {
+            @Override public void onTouchActionMask(int mask) { pushOverlayMask(mask); }
+            @Override public void onSelectionChanged(int index) { updateTouchEditorStatus(); }
+            @Override public void onLayoutChanged() {
+                touchButtons.save();
+                updateTouchEditorStatus();
+            }
+        });
+        touchOverlay.setVisibility(View.GONE);
+        mLayout.addView(touchOverlay, new RelativeLayout.LayoutParams(
+                RelativeLayout.LayoutParams.MATCH_PARENT, RelativeLayout.LayoutParams.MATCH_PARENT));
+
+        overlay = new LinearLayout(this);
+        overlay.setOrientation(LinearLayout.HORIZONTAL);
+
+        // Same two controls as TH15 (and the old TH10 overlay): the thin ≡ and
+        // the round outlined "Esc", in the dominant hand's top corner.
+        Button esc = overlayButton("\u2261");
+        Button escRound = roundEscButton();
+        bindMenuButton(esc);
+        bindEscButton(escRound);
+        overlay.addView(esc);
+        overlay.addView(escRound);
+
+        mLayout.addView(overlay, overlayParams());
+        overlay.bringToFront();
+        pushHandedness();
+        pushCheatMove();
+    }
+
+    /** Round Esc sends Esc only. Long press has no special meaning. */
+    private void bindEscButton(Button button) {
+        button.setOnClickListener(v -> tapEsc());
+    }
+
+    /** The dedicated ≡ menu key opens the paused port menu on a normal tap. */
+    private void bindMenuButton(Button button) {
+        button.setOnClickListener(v -> {
+            if (!portMenuActive) openPortMenu();
+        });
+    }
+
+    /** Put the fixed ≡ / Esc overlay in the top corner of the dominant hand's side. */
+    private void placeOverlay() {
+        if (overlay == null) return;
+        overlay.setLayoutParams(overlayParams());
+        overlay.bringToFront();
+    }
+
+    private RelativeLayout.LayoutParams overlayParams() {
+        int margin = dp(6);
+        RelativeLayout.LayoutParams params = new RelativeLayout.LayoutParams(
+                RelativeLayout.LayoutParams.WRAP_CONTENT, RelativeLayout.LayoutParams.WRAP_CONTENT);
+        params.addRule(RelativeLayout.ALIGN_PARENT_TOP);
+        params.addRule(isLeftHanded()
+                ? RelativeLayout.ALIGN_PARENT_RIGHT
+                : RelativeLayout.ALIGN_PARENT_LEFT);
+        params.setMargins(margin, margin, margin, margin);
+        return params;
+    }
+
+    private Button overlayButton(String label) {
+        Button b = new Button(this);
+        b.setText(label);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f);
+        b.setTextColor(0xCCFFFFFF);
+        b.setBackgroundColor(0x00000000);
+        b.setAlpha(0.55f);
+        b.setPadding(dp(10), 0, dp(10), 0);
+        b.setMinWidth(0);
+        b.setMinimumWidth(0);
+        b.setMinHeight(0);
+        b.setMinimumHeight(0);
+        b.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(44), dp(40));
+        lp.rightMargin = dp(2);
+        b.setLayoutParams(lp);
+        return b;
+    }
+
+    /** Round outlined button with the word "Esc" inside, same action as Escape. */
+    private Button roundEscButton() {
+        Button b = new Button(this);
+        b.setText("Esc");
+        b.setAllCaps(false);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        b.setTextColor(0xE6FFFFFF);
+        GradientDrawable circle = new GradientDrawable();
+        circle.setShape(GradientDrawable.OVAL);
+        circle.setColor(0x40000000);
+        circle.setStroke(Math.max(1, dp(2)), 0xCCFFFFFF);
+        b.setBackground(circle);
+        b.setPadding(0, 0, 0, 0);
+        b.setMinWidth(0);
+        b.setMinimumWidth(0);
+        b.setMinHeight(0);
+        b.setMinimumHeight(0);
+        b.setGravity(Gravity.CENTER);
+        int size = dp(56);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(size, size);
+        lp.leftMargin = dp(4);
+        b.setLayoutParams(lp);
+        return b;
+    }
+
+    /**
+     * Ask the panel to run at 60 Hz (same logic as the TH10/TH15 host): a fixed
+     * 60 Hz source matches the original 60 Hz game and avoids 1-2-1 presenting
+     * on 90/120 Hz panels.
      */
     private void requestDisplayRefreshRate() {
-        // 1) Pick a 60 Hz display mode explicitly. setFrameRate() is advisory on
-        //    several OEM panels (Honor/OnePlus ignore seamless 90->60 changes), and
-        //    a 90 Hz panel makes a 60 Hz game present in a 1-2-1 pattern.
-        //    Display.getSupportedModes() and preferredDisplayModeId appeared in
-        //    API 23; the try/catch below also protects older devices, but skip the
-        //    block explicitly so nothing resolves the newer classes at all.
         if (Build.VERSION.SDK_INT < 23) return;
         try {
             android.view.Display display = getWindowManager().getDefaultDisplay();
@@ -250,9 +764,6 @@ public class GameActivity extends SDLActivity {
             }
         } catch (Throwable ignored) {
         }
-
-        // 2) And ask the surface for a fixed 60 Hz source. API 31+ can force the
-        //    mode switch instead of only taking it when it is seamless.
         if (Build.VERSION.SDK_INT < 30) return;
         final long[] delays = {600, 2000};
         for (final long delay : delays) {
@@ -275,483 +786,6 @@ public class GameActivity extends SDLActivity {
             }, delay);
         }
     }
-
-    // ---------------------------------------------------------------- overlay
-
-    private void addOverlay() {
-        if (mLayout == null) return;
-        loadedLeftHanded = isLeftHanded();
-        loadLayout();
-        touchLayer = new FrameLayout(this);
-        RelativeLayout.LayoutParams lp = new RelativeLayout.LayoutParams(
-                RelativeLayout.LayoutParams.MATCH_PARENT, RelativeLayout.LayoutParams.MATCH_PARENT);
-        mLayout.addView(touchLayer, lp);
-        for (int i = 0; i < CTL_IDS.length; i++) {
-            final String id = CTL_IDS[i];
-            Button b = makeTouchButton(id);
-            touchButtons.put(id, b);
-            touchLayer.addView(b);
-            b.setOnTouchListener(touchListener(id));
-        }
-        touchLayer.post(new Runnable() {
-            @Override public void run() { applyLayout(); }
-        });
-        pushHandedness(isLeftHanded());
-        pushCheatMove(isCheatMove());
-    }
-
-    private String ctlLabel(String id) {
-        PortText t = PortText.forContext(this);
-        switch (id) {
-            case "glyph": return "\u2261";
-            case "esc": return "Esc";
-            case "bomb": return t.lblBomb;
-            case "focus": return t.lblFocus;
-            case "shot": return t.lblShot;
-            default: return id;
-        }
-    }
-
-    private void refreshLabels() {
-        for (String id : CTL_IDS) {
-            Button b = touchButtons.get(id);
-            if (b != null) b.setText(ctlLabel(id));
-        }
-    }
-
-    private GradientDrawable roundBackground(boolean selected) {
-        GradientDrawable d = new GradientDrawable();
-        d.setShape(GradientDrawable.OVAL);
-        d.setColor(selected ? 0x6644A6FF : 0x40000000);
-        d.setStroke(Math.max(1, dp(selected ? 3 : 2)), selected ? 0xFFFFD54F : 0xCCFFFFFF);
-        return d;
-    }
-
-    private Button makeTouchButton(String id) {
-        Button b = new Button(this);
-        b.setAllCaps(false);
-        b.setText(ctlLabel(id));
-        b.setTextColor(0xE6FFFFFF);
-        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, "glyph".equals(id) ? 18f : 12f);
-        b.setPadding(0, 0, 0, 0);
-        b.setMinWidth(0);
-        b.setMinimumWidth(0);
-        b.setMinHeight(0);
-        b.setMinimumHeight(0);
-        b.setGravity(Gravity.CENTER);
-        b.setFocusable(false);
-        b.setClickable(true);
-        b.setBackground(roundBackground(false));
-        return b;
-    }
-
-    private static float clamp(float v, float lo, float hi) {
-        return v < lo ? lo : (v > hi ? hi : v);
-    }
-
-    private int ctlIndex(String id) {
-        for (int i = 0; i < CTL_IDS.length; i++) {
-            if (CTL_IDS[i].equals(id)) return i;
-        }
-        return -1;
-    }
-
-    private void loadLayout() {
-        resetLayoutToDefaults();
-        SharedPreferences p = getSharedPreferences(PREFS, MODE_PRIVATE);
-        String text = p.getString(isLeftHanded() ? KEY_TOUCH_LAYOUT_LEFT : KEY_TOUCH_LAYOUT, "");
-        if (text == null || text.isEmpty()) return;
-        for (String item : text.split(";")) {
-            String[] f = item.split(",");
-            if (f.length != 6) continue;
-            int i = ctlIndex(f[0]);
-            if (i < 0) continue;
-            try {
-                layout[i][0] = clamp(Float.parseFloat(f[1]), 0f, 1f);
-                layout[i][1] = clamp(Float.parseFloat(f[2]), 0f, 1f);
-                layout[i][2] = clamp(Float.parseFloat(f[3]), CTL_MIN_DP, CTL_MAX_DP);
-                layout[i][3] = clamp(Float.parseFloat(f[4]), 0f, 1f);
-                layout[i][4] = Float.parseFloat(f[5]) > 0.5f ? 1f : 0f;
-            } catch (NumberFormatException ignored) {
-            }
-        }
-    }
-
-    private void resetLayoutToDefaults() {
-        boolean left = isLeftHanded();
-        for (int i = 0; i < CTL_IDS.length; i++) {
-            System.arraycopy(CTL_DEFAULT[i], 0, layout[i], 0, 5);
-            if (left && i < 2) layout[i][0] = clamp(1f - layout[i][0], 0f, 1f);
-        }
-    }
-
-    private void storeLayout() {
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < CTL_IDS.length; i++) {
-            if (sb.length() > 0) sb.append(';');
-            sb.append(CTL_IDS[i]).append(',')
-                    .append(String.format(java.util.Locale.US, "%.4f", layout[i][0])).append(',')
-                    .append(String.format(java.util.Locale.US, "%.4f", layout[i][1])).append(',')
-                    .append(String.format(java.util.Locale.US, "%.1f", layout[i][2])).append(',')
-                    .append(String.format(java.util.Locale.US, "%.3f", layout[i][3])).append(',')
-                    .append(layout[i][4] > 0.5f ? '1' : '0');
-        }
-        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                .putString(isLeftHanded() ? KEY_TOUCH_LAYOUT_LEFT : KEY_TOUCH_LAYOUT, sb.toString())
-                .apply();
-    }
-
-    private void applyLayout() {
-        if (touchLayer == null) return;
-        int w = touchLayer.getWidth(), h = touchLayer.getHeight();
-        if (w <= 0 || h <= 0) {
-            touchLayer.post(new Runnable() {
-                @Override public void run() { applyLayout(); }
-            });
-            return;
-        }
-        for (int i = 0; i < CTL_IDS.length; i++) {
-            Button b = touchButtons.get(CTL_IDS[i]);
-            if (b == null) continue;
-            boolean visible = layout[i][4] > 0.5f;
-            float alpha = layout[i][3];
-            if (editingLayout) {
-                // Hidden controls stay visible (dimmed) so they can be placed.
-                alpha = Math.max(0.25f, alpha) * (visible ? 1f : 0.35f);
-            } else if (!visible) {
-                b.setVisibility(View.GONE);
-                continue;
-            }
-            b.setVisibility(View.VISIBLE);
-            b.setAlpha(alpha);
-            int size = dp(Math.round(layout[i][2]));
-            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(size, size);
-            lp.gravity = Gravity.TOP | Gravity.LEFT;
-            lp.leftMargin = Math.round(layout[i][0] * w - size / 2f);
-            lp.topMargin = Math.round(layout[i][1] * h - size / 2f);
-            b.setLayoutParams(lp);
-            boolean sel = editingLayout && CTL_IDS[i].equals(selectedCtl);
-            b.setBackground(roundBackground(sel));
-        }
-    }
-
-    private View.OnTouchListener touchListener(final String id) {
-        return new View.OnTouchListener() {
-            float downRawX, downRawY;
-            boolean longFired;
-            final Runnable longPress = new Runnable() {
-                @Override public void run() {
-                    if (!editingLayout && !menuOpen) {
-                        longFired = true;
-                        openPortMenu();
-                    }
-                }
-            };
-
-            @Override
-            public boolean onTouch(View v, MotionEvent ev) {
-                switch (ev.getActionMasked()) {
-                    case MotionEvent.ACTION_DOWN:
-                        if (editingLayout) {
-                            selectedCtl = id;
-                            refreshEditorPanel();
-                            applyLayout();
-                            v.setPressed(true);
-                            return true;
-                        }
-                        downRawX = ev.getRawX();
-                        downRawY = ev.getRawY();
-                        longFired = false;
-                        if ("glyph".equals(id) || "esc".equals(id)) {
-                            mainHandler.postDelayed(longPress, LONG_PRESS_MS);
-                        } else if ("bomb".equals(id)) {
-                            tapBomb();
-                        } else if ("focus".equals(id)) {
-                            setHeld(1, true);
-                        } else if ("shot".equals(id)) {
-                            setHeld(0, true);
-                        }
-                        v.setPressed(true);
-                        return true;
-                    case MotionEvent.ACTION_MOVE:
-                        if (editingLayout) {
-                            int i = ctlIndex(id);
-                            if (i >= 0 && touchLayer != null) {
-                                int w = touchLayer.getWidth(), h = touchLayer.getHeight();
-                                if (w > 0 && h > 0) {
-                                    float dx = (ev.getRawX() - downRawX) / w;
-                                    float dy = (ev.getRawY() - downRawY) / h;
-                                    if (dx != 0f || dy != 0f) {
-                                        layout[i][0] = clamp(layout[i][0] + dx, 0f, 1f);
-                                        layout[i][1] = clamp(layout[i][1] + dy, 0f, 1f);
-                                        downRawX = ev.getRawX();
-                                        downRawY = ev.getRawY();
-                                        applyLayout();
-                                    }
-                                }
-                            }
-                        }
-                        return true;
-                    case MotionEvent.ACTION_UP:
-                    case MotionEvent.ACTION_CANCEL:
-                        v.setPressed(false);
-                        if (editingLayout) return true;
-                        mainHandler.removeCallbacks(longPress);
-                        boolean fired = longFired;
-                        if ("focus".equals(id)) {
-                            setHeld(1, false);
-                        } else if ("shot".equals(id)) {
-                            setHeld(0, false);
-                        }
-                        if (ev.getActionMasked() == MotionEvent.ACTION_UP && !fired
-                                && ("glyph".equals(id) || "esc".equals(id))) {
-                            tapEsc();
-                        }
-                        return true;
-                    default:
-                        return false;
-                }
-            }
-        };
-    }
-
-    // ------------------------------------------------------------ port menu
-
-    private void openPortMenu() {
-        if (menuOpen || editingLayout) return;
-        menuOpen = true;
-        setPaused(true);
-        showPortMenuDialog();
-    }
-
-    private void showPortMenuDialog() {
-        final PortText t = PortText.forContext(this);
-        portMenu = new AlertDialog.Builder(this)
-                .setTitle(t.title)
-                .setMessage(t.paused + "\n\nv" + BuildConfig.VERSION_NAME)
-                .setPositiveButton(t.resume, new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface d, int w) { closePortMenu(); }
-                })
-                .setNeutralButton(t.touchEdit, new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface d, int w) {
-                        portMenu = null;
-                        enterLayoutEditor();
-                    }
-                })
-                .setOnCancelListener(new DialogInterface.OnCancelListener() {
-                    @Override public void onCancel(DialogInterface d) { closePortMenu(); }
-                })
-                .show();
-        portMenu.setCanceledOnTouchOutside(false);
-    }
-
-    private void closePortMenu() {
-        if (portMenu != null) {
-            try {
-                portMenu.dismiss();
-            } catch (Throwable ignored) {
-            }
-            portMenu = null;
-        }
-        if (editingLayout) return;
-        if (!menuOpen) return;
-        menuOpen = false;
-        setPaused(false);
-    }
-
-    // ------------------------------------------------------- layout editor
-
-    private void enterLayoutEditor() {
-        if (editingLayout) return;
-        editingLayout = true;
-        selectedCtl = null;
-        buildEditorPanel();
-        applyLayout();
-        refreshEditorPanel();
-    }
-
-    /** Leave the editor; saved=false discards the edits. Returns to the port menu. */
-    private void exitEditor(boolean save) {
-        if (!editingLayout) return;
-        if (save) {
-            storeLayout();
-        } else {
-            loadLayout();
-        }
-        editingLayout = false;
-        selectedCtl = null;
-        if (editorPanel != null && touchLayer != null) touchLayer.removeView(editorPanel);
-        editorPanel = null;
-        editorDetail = null;
-        editorHint = null;
-        editorName = null;
-        editorShow = null;
-        editorSize = null;
-        editorOpacity = null;
-        applyLayout();
-        showPortMenuDialog();
-    }
-
-    private Button smallButton(String label) {
-        Button b = new Button(this);
-        b.setAllCaps(false);
-        b.setText(label);
-        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-        b.setPadding(dp(6), 0, dp(6), 0);
-        b.setMinWidth(0);
-        b.setMinimumWidth(0);
-        b.setMinHeight(0);
-        b.setMinimumHeight(0);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, dp(36));
-        lp.rightMargin = dp(6);
-        b.setLayoutParams(lp);
-        return b;
-    }
-
-    private LinearLayout sliderRow(String label, SeekBar bar) {
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        TextView name = new TextView(this);
-        name.setText(label);
-        name.setTextColor(0xFFDDDDDD);
-        name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-        name.setLayoutParams(new LinearLayout.LayoutParams(dp(64), LinearLayout.LayoutParams.WRAP_CONTENT));
-        row.addView(name);
-        bar.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        row.addView(bar);
-        return row;
-    }
-
-    private void buildEditorPanel() {
-        final PortText t = PortText.forContext(this);
-        editorPanel = new LinearLayout(this);
-        editorPanel.setOrientation(LinearLayout.VERTICAL);
-        editorPanel.setBackgroundColor(0xE6141414);
-        int pad = dp(8);
-        editorPanel.setPadding(pad, pad, pad, pad);
-        editorPanel.setClickable(true);
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT);
-        lp.gravity = Gravity.BOTTOM;
-        editorPanel.setLayoutParams(lp);
-
-        editorHint = new TextView(this);
-        editorHint.setText(t.hint);
-        editorHint.setTextColor(0xFFDDDDDD);
-        editorHint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
-        editorPanel.addView(editorHint);
-
-        editorDetail = new LinearLayout(this);
-        editorDetail.setOrientation(LinearLayout.VERTICAL);
-        editorPanel.addView(editorDetail);
-
-        LinearLayout row1 = new LinearLayout(this);
-        row1.setOrientation(LinearLayout.HORIZONTAL);
-        row1.setGravity(Gravity.CENTER_VERTICAL);
-        editorName = new TextView(this);
-        editorName.setTextColor(0xFFFFFFFF);
-        editorName.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
-        editorName.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        row1.addView(editorName);
-        editorShow = new CheckBox(this);
-        editorShow.setText(t.show);
-        editorShow.setTextColor(0xFFDDDDDD);
-        editorShow.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-        row1.addView(editorShow);
-        editorDetail.addView(row1);
-
-        editorSize = new SeekBar(this);
-        editorSize.setMax(Math.round(CTL_MAX_DP - CTL_MIN_DP));
-        editorDetail.addView(sliderRow(t.size, editorSize));
-
-        editorOpacity = new SeekBar(this);
-        editorOpacity.setMax(100);
-        editorDetail.addView(sliderRow(t.opacity, editorOpacity));
-
-        editorShow.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener() {
-            @Override public void onCheckedChanged(android.widget.CompoundButton v, boolean checked) {
-                if (fillingPanel) return;
-                int i = ctlIndex(selectedCtl);
-                if (i < 0) return;
-                layout[i][4] = checked ? 1f : 0f;
-                applyLayout();
-            }
-        });
-        editorSize.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
-                if (fillingPanel) return;
-                int i = ctlIndex(selectedCtl);
-                if (i < 0) return;
-                layout[i][2] = CTL_MIN_DP + progress;
-                applyLayout();
-            }
-            @Override public void onStartTrackingTouch(SeekBar bar) { }
-            @Override public void onStopTrackingTouch(SeekBar bar) { }
-        });
-        editorOpacity.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
-                if (fillingPanel) return;
-                int i = ctlIndex(selectedCtl);
-                if (i < 0) return;
-                layout[i][3] = progress / 100f;
-                applyLayout();
-            }
-            @Override public void onStartTrackingTouch(SeekBar bar) { }
-            @Override public void onStopTrackingTouch(SeekBar bar) { }
-        });
-
-        LinearLayout row2 = new LinearLayout(this);
-        row2.setOrientation(LinearLayout.HORIZONTAL);
-        row2.setGravity(Gravity.CENTER_VERTICAL);
-        Button reset = smallButton(t.reset);
-        reset.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                resetLayoutToDefaults();
-                selectedCtl = null;
-                applyLayout();
-                refreshEditorPanel();
-            }
-        });
-        Button cancel = smallButton(t.cancel);
-        cancel.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { exitEditor(false); }
-        });
-        Button save = smallButton(t.save);
-        save.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { exitEditor(true); }
-        });
-        row2.addView(reset);
-        row2.addView(cancel);
-        row2.addView(save);
-        editorPanel.addView(row2);
-
-        touchLayer.addView(editorPanel);
-    }
-
-    private void refreshEditorPanel() {
-        if (editorPanel == null) return;
-        fillingPanel = true;
-        try {
-            int i = ctlIndex(selectedCtl);
-            if (i < 0 || !editingLayout) {
-                editorDetail.setVisibility(View.GONE);
-                editorHint.setVisibility(View.VISIBLE);
-            } else {
-                editorHint.setVisibility(View.GONE);
-                editorDetail.setVisibility(View.VISIBLE);
-                editorName.setText(ctlLabel(selectedCtl));
-                editorShow.setChecked(layout[i][4] > 0.5f);
-                editorSize.setProgress(Math.round(layout[i][2] - CTL_MIN_DP));
-                editorOpacity.setProgress(Math.round(layout[i][3] * 100f));
-            }
-        } finally {
-            fillingPanel = false;
-        }
-    }
-
-    // ---------------------------------------------------------- lifecycle/keys
 
     /**
      * Called from the native thread when the game loop ends (SDL_main returns).
@@ -777,36 +811,6 @@ public class GameActivity extends SDLActivity {
                 }, 2500);
             }
         });
-    }
-
-    /** Back: steps out of the editor / port menu, otherwise the game's Escape. */
-    private void handleBack() {
-        if (editingLayout) {
-            exitEditor(false);
-        } else if (menuOpen) {
-            closePortMenu();
-        } else {
-            tapEsc();
-        }
-    }
-
-    @Override
-    public void onBackPressed() {
-        handleBack();
-    }
-
-    /**
-     * SDL's SurfaceView consumes KEYCODE_BACK before the activity sees it, so
-     * {@link #onBackPressed()} alone never runs. Intercept the key on the way in
-     * and turn it into the game's Escape (or leave the port menu / editor).
-     */
-    @Override
-    public boolean dispatchKeyEvent(KeyEvent event) {
-        if (event.getKeyCode() == KeyEvent.KEYCODE_BACK) {
-            if (event.getAction() == KeyEvent.ACTION_UP) handleBack();
-            return true;
-        }
-        return super.dispatchKeyEvent(event);
     }
 
     private int dp(int value) {

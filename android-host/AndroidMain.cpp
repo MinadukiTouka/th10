@@ -32,6 +32,7 @@
 #include <jni.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <cmath>
 #include <cstdint>
@@ -108,11 +109,12 @@ std::uint32_t bomb_serial=0, escape_serial=0;
 double fire_until=0;                // release grace, seconds on host::seconds()
 int bomb_side=1;                    // +1 right black bar (right-handed), -1 left bar
 bool cheat_move=false;              // uncapped touch movement (launcher option)
-// Port menu / touch layout editor: while the Android overlay is in front the
+// Port menu / touch button editor: while the Android overlay is in front the
 // main loop stops advancing the game clock and the audio.
 bool port_paused=false, pause_changed=false;
-// On-screen touch buttons (Hold Shot / Hold Focus); pulses go through the serials.
-bool button_shot=false, button_focus=false;
+// Optional on-screen touch buttons (TH15 port's overlay): TH15 action mask,
+// translated to this game's virtual keys in native_input().
+std::atomic<u32> overlay_actions{0};
 
 touhou::input::TouchState touch_state(){
     touhou::input::TouchState s;if(!session||!session->app)return s;u32 raw[8];application_touch_state(session->app,raw);float values[5];std::memcpy(values,raw+3,20);
@@ -133,17 +135,15 @@ extern "C" JNIEXPORT void JNICALL Java_com_zun_th10_GameActivity_nativeTapEsc(JN
 // the logic ticks (and the audio is paused) until this is cleared again.
 extern "C" JNIEXPORT void JNICALL Java_com_zun_th10_GameActivity_nativeSetPaused(JNIEnv*,jclass,jboolean paused){
     const bool on=paused!=JNI_FALSE;if(on==port_paused)return;port_paused=on;pause_changed=true;
-    if(on){button_shot=button_focus=false;fire_until=0;cancel_touch();gestures.reset();for(auto& k:keyboard_map)k.hosted=false;}
+    if(on){fire_until=0;cancel_touch();gestures.reset();for(auto& k:keyboard_map)k.hosted=false;}
 }
 
-// On-screen touch buttons: 0 = hold Shot, 1 = hold Focus.
-extern "C" JNIEXPORT void JNICALL Java_com_zun_th10_GameActivity_nativeSetHeld(JNIEnv*,jclass,jint action,jboolean down){
-    if(action==0)button_shot=down!=JNI_FALSE;else if(action==1)button_focus=down!=JNI_FALSE;
-}
-
-// On-screen Bomb button: one Bomb press.
-extern "C" JNIEXPORT void JNICALL Java_com_zun_th10_GameActivity_nativeTapBomb(JNIEnv*,jclass){
-    ++bomb_serial;
+// Optional on-screen touch buttons: TH15 action mask -> TH10 virtual keys.
+// Bit layout matches TouchButtons.ACTION_MASKS (Shot 1, Bomb 2, Focus 8,
+// Pause 0x100, Up 0x10, Down 0x20, Left 0x40, Right 0x80, Confirm 0x80000,
+// Skip 0x200). Each bit presses the key the game already maps to that action.
+extern "C" JNIEXPORT void JNICALL Java_com_zun_th10_GameActivity_nativeSetOverlayActions(JNIEnv*,jclass,jint mask){
+    overlay_actions.store(u32(mask));
 }
 
 // Called from GameActivity: which black bar is the bomb zone. Mirrors the TH08
@@ -258,8 +258,8 @@ void touch_event(const SDL_Event& e){
 // policy (which also supplies shot/focus/bomb/escape).
 void native_input(Application* app){
     const auto now=host::seconds();
-    const bool firing=!fingers.empty()||now<fire_until||button_shot;
-    gestures.controls(firing,fingers.size()>1||button_focus,bomb_serial,escape_serial,0,0);
+    const bool firing=!fingers.empty()||now<fire_until;
+    gestures.controls(firing,fingers.size()>1,bomb_serial,escape_serial,0,0);
     gestures.unlimited=cheat_move;
 
     auto& snapshot=app->input.snapshot;std::memset(&snapshot,0,sizeof(snapshot));snapshot.focused=1;
@@ -268,6 +268,14 @@ void native_input(Application* app){
     const auto sample=gestures.sample(touch_state(),SDL_GetTicks(),
         snapshot.virtual_keys[16]!=0,snapshot.virtual_keys[37]||snapshot.virtual_keys[38]||snapshot.virtual_keys[39]||snapshot.virtual_keys[40]);
     for(const auto& k:keyboard_map)if(sample.keys[k.vk]||(k.vk>=160&&k.vk<=165&&sample.keys[16+(k.vk-160)/2]))key(snapshot,k.scan,k.vk);
+    // Optional touch buttons (TH15 overlay mask): press the virtual key the game
+    // already maps to each action. Everything else (gestures, keyboard, the
+    // fixed ≡/Esc pair) is untouched.
+    const u32 overlay=overlay_actions.load(std::memory_order_relaxed);
+    if(overlay){auto press=[&](u32 bit,const char* code){if(!(overlay&bit))return;if(auto* k=key(code))key(snapshot,k->scan,k->vk);};
+        press(0x00001,"KeyZ");press(0x00002,"KeyX");press(0x00008,"ShiftLeft");press(0x00100,"Escape");
+        press(0x00010,"ArrowUp");press(0x00020,"ArrowDown");press(0x00040,"ArrowLeft");press(0x00080,"ArrowRight");
+        press(0x80000,"Enter");press(0x00200,"ControlLeft");}
     if(app->world)app->world->motion.target(sample.motion,sample.x,sample.y);
 }
 }
